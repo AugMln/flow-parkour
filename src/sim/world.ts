@@ -1,25 +1,27 @@
 // État du monde + pas de simulation à 60 Hz. Pur et déterministe : ni DOM, ni horloge, ni Math.random.
-import { DT, RADIUS, type SimParams } from './constants';
-import type { Level } from './geometry';
+import { PH, type SimParams } from './constants';
 import { BTN } from './input';
-import { airStep, groundStep, checkHazards, MODE } from './player';
+import { hazardIn, roomAt, type Level } from './level';
+import { MODE, heightOf, onGround, updatePlayer } from './player';
+import { PW } from './constants';
 
 export type SimEventType =
-  | 'jump' | 'land' | 'launch' | 'slide' | 'bump' | 'death' | 'respawn' | 'checkpoint' | 'finish' | 'bonk' | 'corner';
+  | 'jump' | 'slidejump' | 'land' | 'slide' | 'bump' | 'bonk' | 'corner' | 'death' | 'respawn' | 'room' | 'finish';
 
 export interface SimEvent { type: SimEventType; x: number; y: number; v: number }
 
 export interface Player {
-  x: number; y: number; // centre du cercle du bas
+  x: number; y: number; // pieds (centre bas), pixels entiers
+  rx: number; ry: number; // restes sous-pixel
   vx: number; vy: number;
-  mode: number;
-  edge: number; s: number; gsp: number; // au sol : arête, abscisse du point de contact, vitesse le long du sol
-  sliding: boolean; crouch: boolean;
+  mode: number; // MODE.AIR / GROUND / DEAD (pour le rendu)
+  duck: boolean;
   facing: number;
-  coyote: number; jumpBuffer: number; jumpRise: boolean;
-  lastNx: number; lastNy: number;
+  coyote: number; jumpBuffer: number;
+  varJumpTimer: number; varJumpSpeed: number;
+  maxFallCur: number;
+  deathTimer: number;
   airFrames: number; groundFrames: number;
-  slideCooldown: number; deathTimer: number; skid: boolean;
   prevButtons: number;
 }
 
@@ -31,26 +33,25 @@ export interface World {
   time: number; // images chronométrées
   timerRunning: boolean;
   finished: boolean;
-  checkpoint: number; // -1 = départ
-  splits: number[];
+  room: number;
+  spawn: { x: number; y: number };
+  splits: number[]; // temps à l'entrée de chaque salle
   deaths: number;
-  freeze: number; // arrêt sur image restant
   events: SimEvent[];
 }
 
 export function createWorld(level: Level, params: SimParams): World {
-  const w: World = {
+  const s = level.rooms[0].spawns[0];
+  return {
     level, params: { ...params },
     p: {
-      x: level.spawn.x, y: level.spawn.y, vx: 0, vy: 0, mode: MODE.AIR,
-      edge: 0, s: 0, gsp: 0, sliding: false, crouch: false, facing: 1,
-      coyote: 0, jumpBuffer: 0, jumpRise: false, lastNx: 0, lastNy: -1,
-      airFrames: 0, groundFrames: 0, slideCooldown: 0, deathTimer: 0, skid: false, prevButtons: 0,
+      x: s.x, y: s.y, rx: 0, ry: 0, vx: 0, vy: 0, mode: MODE.GROUND, duck: false, facing: 1,
+      coyote: 0, jumpBuffer: 0, varJumpTimer: 0, varJumpSpeed: 0, maxFallCur: params.maxFall,
+      deathTimer: 0, airFrames: 0, groundFrames: 0, prevButtons: 0,
     },
-    frame: 0, time: 0, timerRunning: false, finished: false, checkpoint: -1, splits: [], deaths: 0, freeze: 0,
+    frame: 0, time: 0, timerRunning: false, finished: false, room: 0, spawn: { ...s }, splits: [], deaths: 0,
     events: [],
   };
-  return w;
 }
 
 export function emit(w: World, type: SimEventType, v = 0) {
@@ -64,43 +65,57 @@ export function step(w: World, buttons: number): void {
   p.prevButtons = buttons;
   w.frame++;
   if (!w.timerRunning && !w.finished && buttons !== 0) w.timerRunning = true;
-  if (pressed & BTN.JUMP) p.jumpBuffer = P.bufferFrames + 1;
-
-  if (w.freeze > 0) { w.freeze--; return; } // arrêt sur image : le chrono s'arrête aussi (équitable)
   if (w.timerRunning && !w.finished) w.time++;
+  if (pressed & BTN.JUMP) p.jumpBuffer = P.bufferFrames + 1;
 
   if (p.mode === MODE.DEAD) {
     if (--p.deathTimer <= 0) respawn(w);
+    if (p.jumpBuffer > 0) p.jumpBuffer--;
     return;
   }
 
   const dir = (buttons & BTN.RIGHT ? 1 : 0) - (buttons & BTN.LEFT ? 1 : 0);
-  const slideHeld = (buttons & (BTN.DOWN | BTN.SLIDE)) !== 0;
-  const jumpHeld = (buttons & BTN.JUMP) !== 0;
-  if (p.slideCooldown > 0) p.slideCooldown--;
-
-  if (p.mode === MODE.GROUND) {
-    if (groundStep(w, dir, slideHeld)) airStep(w, dir, slideHeld, jumpHeld, true); // saut : on bouge dès cette image
-  } else {
-    airStep(w, dir, slideHeld, jumpHeld, false);
-  }
+  const down = (buttons & (BTN.DOWN | BTN.SLIDE)) !== 0;
+  updatePlayer(w, dir, down, (buttons & BTN.JUMP) !== 0);
   if (p.jumpBuffer > 0) p.jumpBuffer--;
 
-  if (p.mode === MODE.GROUND) { p.groundFrames++; p.airFrames = 0; } else { p.airFrames++; p.groundFrames = 0; }
+  const g = onGround(w);
+  p.mode = g ? MODE.GROUND : MODE.AIR;
+  if (g) { p.groundFrames++; p.airFrames = 0; } else { p.airFrames++; p.groundFrames = 0; }
 
-  if (checkHazards(w) || p.y > w.level.killY) { die(w); return; }
-
-  // points de passage et arrivée
-  const cps = w.level.checkpoints;
-  while (w.checkpoint + 1 < cps.length && p.x >= cps[w.checkpoint + 1].x) {
-    w.checkpoint++;
-    w.splits.push(w.time);
-    emit(w, 'checkpoint', w.checkpoint);
-  }
-  if (!w.finished && p.x >= w.level.finishX) {
+  // pics et arrivée
+  const h = heightOf(p.duck);
+  const hz = hazardIn(w.level, p.x - PW / 2, p.y - h, PW, h, p.vy);
+  if (hz === 'spike') { die(w); return; }
+  if (hz === 'finish' && !w.finished) {
     w.finished = true;
     w.timerRunning = false;
     emit(w, 'finish', w.time);
+  }
+
+  // salles : on change de salle en passant par une ouverture ; tomber hors du monde = mort
+  const cy = p.y - PH / 2;
+  const r = roomAt(w.level, p.x, cy);
+  if (r !== w.room) {
+    if (r >= 0) {
+      w.room = r;
+      w.splits.push(w.time);
+      const room = w.level.rooms[r];
+      let best = room.spawns[0], bd = Infinity;
+      for (const s of room.spawns) {
+        const d = (s.x - p.x) * (s.x - p.x) + (s.y - p.y) * (s.y - p.y);
+        if (d < bd) { bd = d; best = s; }
+      }
+      w.spawn = { x: best.x, y: best.y };
+      emit(w, 'room', r);
+    } else {
+      const room = w.level.rooms[w.room];
+      if (cy >= room.y + room.h) { die(w); return; }
+      // bord de salle sans voisine : mur invisible
+      if (p.x < room.x + PW / 2) { p.x = room.x + PW / 2; p.vx = 0; p.rx = 0; }
+      if (p.x > room.x + room.w - PW / 2) { p.x = room.x + room.w - PW / 2; p.vx = 0; p.rx = 0; }
+      if (cy < room.y) { p.y = room.y + PH / 2; if (p.vy < 0) p.vy = 0; }
+    }
   }
 }
 
@@ -114,17 +129,13 @@ function die(w: World) {
 
 function respawn(w: World) {
   const p = w.p;
-  const cp = w.checkpoint >= 0 ? w.level.checkpoints[w.checkpoint] : null;
-  p.x = cp ? cp.sx : w.level.spawn.x;
-  p.y = cp ? cp.sy : w.level.spawn.y;
-  p.vx = 0; p.vy = 0; p.gsp = 0;
-  p.mode = MODE.AIR; p.sliding = false; p.crouch = false;
-  p.coyote = 0; p.jumpBuffer = 0; p.jumpRise = false;
+  p.x = w.spawn.x; p.y = w.spawn.y;
+  p.rx = 0; p.ry = 0; p.vx = 0; p.vy = 0;
+  p.mode = MODE.GROUND; p.duck = false;
+  p.coyote = 0; p.jumpBuffer = 0; p.varJumpTimer = 0; p.maxFallCur = w.params.maxFall;
   emit(w, 'respawn');
 }
 
 export function speedOf(p: Player) {
   return Math.sqrt(p.vx * p.vx + p.vy * p.vy);
 }
-
-export { RADIUS, DT };

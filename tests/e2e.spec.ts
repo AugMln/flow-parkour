@@ -1,9 +1,9 @@
-// Tests de bout en bout dans Chromium headless : chargement, bot qui parcourt le niveau (captures),
-// déterminisme navigateur = Node, replay, panneau F1, gestes tactiles.
+// Tests de bout en bout dans Chromium headless : chargement, pilote automatique qui parcourt les salles
+// (captures), déterminisme navigateur = Node, replay, panneau F1, commandes tactiles.
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { defaultSimParams } from '../src/sim/constants';
-import { buildLevel } from '../src/sim/geometry';
+import { buildLevel } from '../src/sim/level';
 import { hashWorld } from '../src/sim/hash';
 import { makeRng, nextU32 } from '../src/sim/rng';
 import { createWorld, step } from '../src/sim/world';
@@ -11,71 +11,40 @@ import { testLevel } from '../src/levels/test';
 
 mkdirSync('shots', { recursive: true });
 
-// même bot que tests/bot.ts, en JS autonome (injecté dans la page)
-const BOT = `(() => {
-  const X = 1300;
-  const J = [[9498+X,20],[10098+X,20],[10698+X,20],[12745+X,14],[13280+X,4],[13960+X,20],[14200+X,20],[14440+X,20],[14955+X,22]];
-  return (w) => {
-    const p = w.p, x = p.x; let b = 2;
-    if (p.mode === 1) {
-      const e = w.level.edges[p.edge];
-      if (e.ty > 0.08 && x < 9600) b |= 8;
-      if (x > 11120 + X && x < 12360 + X) b |= 8;
-      if (x > 9600 && x < 9440 + X && p.gsp > 560) b = 1;
-      const win = Math.max(26, Math.abs(p.gsp) / 60 + 4);
-      for (const [jx] of J) if (x > jx - win && x <= jx) { b |= 16; w._h = 0; }
-      if (Math.abs(p.gsp) < 30 && p.groundFrames > 10) { b |= 16; w._h = 0; }
-    } else {
-      const st = w._h ?? 99;
-      const f = J.find(([jx]) => x > jx - 60 && x < jx + 400);
-      if (p.jumpRise && st < (f ? f[1] : 20)) b |= 16;
-      w._h = st + 1;
-    }
-    return b;
-  };
-})()`;
-
 function collectErrors(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   return errors;
 }
-
 const shot = (page: Page, name: string) => page.screenshot({ path: `shots/${test.info().project.name}-${name}.png` });
+const ready = (page: Page) => page.waitForFunction(() => (window as any).__game);
 
 test('chargement, écran de départ, aucune erreur', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/');
   await expect(page.locator('#start')).toBeVisible();
-  await page.waitForFunction(() => (window as any).__game);
+  await ready(page);
   await shot(page, '00-depart');
   expect(errors).toEqual([]);
 });
 
-test('le bot parcourt le niveau : captures aux moments clés', async ({ page }) => {
+test('le pilote automatique traverse les six salles : une capture par salle', async ({ page }) => {
   test.skip(test.info().project.name !== 'pc', 'parcours complet sur PC uniquement');
   const errors = collectErrors(page);
   await page.goto('/');
-  await page.waitForFunction(() => (window as any).__game);
-  await page.keyboard.press('ArrowRight'); // démarre
-  await page.evaluate(`window.__game.restart(); window.__game.setPolicy(${BOT})`);
-  const moments: [number, string][] = [
-    [700, '01-course'], [2300, '02-bosses-glissade'], [5600, '03-grande-descente'], [7700, '04-vol-tremplin'],
-    [9200, '05-reception'], [10850, '06-trous'], [12900, '07-tunnel'], [14150, '08-pics'], [15600, '09-marches'],
-    [17500, '10-descente-finale'],
-  ];
-  for (const [x, name] of moments) {
-    await page.waitForFunction((xx) => (window as any).__game.world.p.x > xx, x, { timeout: 60_000 });
-    await shot(page, name);
+  await ready(page);
+  await page.keyboard.press('ArrowRight');
+  await page.evaluate(() => { const g = (window as any).__game; g.restart(); g.autoplay(true); });
+  for (let r = 0; r < 6; r++) {
+    await page.waitForFunction((rr) => (window as any).__game.world.room >= rr, r, { timeout: 30_000 });
+    await page.waitForTimeout(r === 5 ? 1800 : 1000);
+    await shot(page, `0${r + 1}-salle`);
   }
-  await page.waitForFunction(() => (window as any).__game.world.finished, null, { timeout: 60_000 });
-  await page.waitForTimeout(400);
-  await shot(page, '11-arrivee');
-  const res = await page.evaluate(() => {
-    const g = (window as any).__game;
-    return { deaths: g.world.deaths, time: g.world.time, fps: g.fps() };
-  });
+  await page.waitForFunction(() => (window as any).__game.world.finished, null, { timeout: 30_000 });
+  await page.waitForTimeout(300);
+  await shot(page, '07-arrivee');
+  const res = await page.evaluate(() => { const g = (window as any).__game; return { deaths: g.world.deaths, time: g.world.time, fps: g.fps() }; });
   console.log(`parcours : ${(res.time / 60).toFixed(2)} s, morts ${res.deaths}, ${res.fps} fps`);
   expect(res.deaths).toBe(0);
   expect(errors).toEqual([]);
@@ -83,7 +52,7 @@ test('le bot parcourt le niveau : captures aux moments clés', async ({ page }) 
 
 test('déterminisme : le navigateur et Node donnent la même empreinte', async ({ page }) => {
   await page.goto('/');
-  await page.waitForFunction(() => (window as any).__game);
+  await ready(page);
   const r = makeRng(42);
   const inputs: number[] = [];
   let b = 0;
@@ -93,73 +62,96 @@ test('déterminisme : le navigateur et Node donnent la même empreinte', async (
   }
   const w = createWorld(buildLevel(testLevel()), defaultSimParams());
   for (const x of inputs) step(w, x);
-  const nodeHash = hashWorld(w);
   const browser = await page.evaluate((inp) => (window as any).__game.simulate(inp), inputs);
-  expect(browser.hash).toBe(nodeHash);
+  expect(browser.hash).toBe(hashWorld(w));
 });
 
 test('replay : la dernière tentative se rejoue au bit près', async ({ page }) => {
   test.skip(test.info().project.name !== 'pc');
   await page.goto('/');
-  await page.waitForFunction(() => (window as any).__game);
+  await ready(page);
   await page.keyboard.press('ArrowRight');
-  await page.evaluate(`window.__game.restart(); window.__game.setPolicy(${BOT})`);
-  await page.waitForFunction(() => (window as any).__game.world.p.x > 3000, null, { timeout: 30_000 });
-  await page.evaluate(() => { const g = (window as any).__game; g.setPolicy(null); g.restart(); g.replay(); });
+  await page.evaluate(() => { const g = (window as any).__game; g.restart(); g.autoplay(true); });
+  await page.waitForFunction(() => (window as any).__game.world.room >= 2, null, { timeout: 30_000 });
+  await page.evaluate(() => { const g = (window as any).__game; g.autoplay(false); g.restart(); g.replay(); });
   await expect(page.locator('#msg')).toContainText('identique', { timeout: 30_000 });
-  await shot(page, '12-replay');
 });
 
 test('panneau de réglage F1', async ({ page }) => {
   test.skip(test.info().project.name !== 'pc');
   await page.goto('/');
-  await page.waitForFunction(() => (window as any).__game);
+  await ready(page);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('F1');
   await expect(page.locator('.lil-gui.lil-root')).toBeVisible();
-  await page.locator('.lil-gui .lil-title', { hasText: /^Sol$/ }).click();
-  await shot(page, '13-panneau');
+  await page.locator('.lil-gui .lil-title', { hasText: /^Saut$/ }).click();
+  await shot(page, '08-panneau');
 });
 
-test('mobile : course auto, toucher = saut, glisser vers le bas = glissade', async ({ page }) => {
+async function touchHelpers(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const pts = new Map<number, { x: number; y: number }>();
+  const send = (type: string) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...pts.entries()].map(([id, p]) => ({ ...p, id })) } as any);
+  // touchEnd relâche tous les doigts (limite du protocole) : les tests utilisent un doigt à la fois
+  return {
+    down: async (id: number, x: number, y: number) => { pts.set(id, { x, y }); await send('touchStart'); },
+    move: async (id: number, x: number, y: number) => { pts.set(id, { x, y }); await send('touchMove'); },
+    up: async () => { pts.clear(); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] } as any); },
+  };
+}
+const state = (page: Page) => page.evaluate(() => { const g = (window as any).__game; return { x: g.world.p.x, y: g.world.p.y, vy: g.world.p.vy, duck: g.world.p.duck, dev: g.input.device }; });
+
+test('mobile, pad à deux pouces : bouger, sauter, s\'accroupir', async ({ page }) => {
   test.skip(test.info().project.name !== 'mobile');
   const errors = collectErrors(page);
   await page.goto('/');
-  await page.waitForFunction(() => (window as any).__game);
-  await page.touchscreen.tap(450, 200); // écran de départ
+  await ready(page);
+  await page.touchscreen.tap(450, 200);
   await expect(page.locator('#start')).toBeHidden();
-  await expect(page.locator('#btnRestart')).toBeVisible();
+  const t = await touchHelpers(page);
+  const s0 = await state(page);
 
-  const cdp = await page.context().newCDPSession(page);
-  const touch = async (type: string, x: number, y: number) =>
-    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] } as any);
-
-  // premier toucher : la course auto démarre (et un petit saut)
-  await touch('touchStart', 500, 250);
-  await page.waitForTimeout(150);
-  await touch('touchEnd', 500, 250);
-  await page.waitForTimeout(800);
-  const st1 = await page.evaluate(() => { const g = (window as any).__game; return { x: g.world.p.x, dev: g.input.device }; });
-  expect(st1.dev).toBe('tactile');
-  expect(st1.x).toBeGreaterThan(150);
-
-  // appui long = saut haut
-  await touch('touchStart', 500, 250);
-  let minY = 1e9;
-  for (let i = 0; i < 10; i++) { await page.waitForTimeout(40); minY = Math.min(minY, await page.evaluate(() => (window as any).__game.world.p.y)); }
-  await touch('touchEnd', 500, 250);
-  expect(minY).toBeLessThan(-100);
-  await shot(page, '01-saut');
-
-  // glisser vers le bas : glissade (dans les bosses)
-  await page.waitForFunction(() => (window as any).__game.world.p.x > 1250 && (window as any).__game.world.p.mode === 1, null, { timeout: 20_000 });
-  await touch('touchStart', 500, 150);
-  await touch('touchMove', 500, 175);
-  await touch('touchMove', 500, 210);
+  await t.down(1, 150, 300);
+  await t.move(1, 200, 300); // stick vers la droite
   await page.waitForTimeout(300);
-  const sliding = await page.evaluate(() => (window as any).__game.world.p.sliding);
-  await shot(page, '02-glissade');
-  await touch('touchEnd', 500, 210);
-  expect(sliding).toBe(true);
+  const s1 = await state(page);
+  await t.up();
+  expect(s1.dev).toBe('tactile');
+  expect(s1.x).toBeGreaterThan(s0.x + 15);
+
+  await page.waitForTimeout(300);
+  await t.down(2, 800, 300); // saut (moitié droite), maintenu
+  await page.waitForTimeout(120);
+  const s2 = await state(page);
+  await shot(page, '01-pad-saut');
+  await t.up();
+  expect(s2.y).toBeLessThan(s1.y);
+
+  await page.waitForTimeout(700);
+  await t.down(1, 150, 300);
+  await t.move(1, 150, 340); // stick vers le bas
+  await page.waitForTimeout(150);
+  const s3 = await state(page);
+  await shot(page, '02-pad-accroupi');
+  await t.up();
+  expect(s3.duck).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test('mobile, course automatique : on court seul, toucher = saut', async ({ page }) => {
+  test.skip(test.info().project.name !== 'mobile');
+  await page.goto('/');
+  await ready(page);
+  await page.evaluate(() => { (window as any).__game.view.touchScheme = 1; });
+  await page.touchscreen.tap(450, 200);
+  const t = await touchHelpers(page);
+  const s0 = await state(page);
+  await t.down(1, 500, 250);
+  await page.waitForTimeout(150);
+  const s1 = await state(page);
+  await t.up();
+  await page.waitForTimeout(400);
+  const s2 = await state(page);
+  expect(s1.y).toBeLessThan(s0.y);
+  expect(s2.x).toBeGreaterThan(s0.x + 20);
 });

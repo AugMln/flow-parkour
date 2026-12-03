@@ -1,76 +1,80 @@
-// Niveau gris de test, couche 1 : course, saut, glissade.
-// Repères (x) : 0 départ · 1200 bosses · 4500 grande descente · 6300 tremplin · 7150 réception en descente ·
-// 9600 piste · 10800 sauts au-dessus du vide · 12600 tunnel bas · 14100 pics · 15300 marches ·
-// 16600 descente finale · 18700 arrivée.
-import type { LevelDef } from '../sim/geometry';
-import { Path, rect, spikes } from './builder';
+// Niveau gris de test, couche 1 : six salles, chacune teste une chose.
+// Repères : un saut complet monte de 3 tuiles (24 px) et franchit ~6 tuiles en courant.
+// Règle de confort : marches ≤ 2 tuiles, trous ≤ 4 tuiles.
+import type { RoomDef } from '../sim/level';
 
-const B = 3000; // fond des sols pleins
-const D = 250; // décalage vertical de tout ce qui suit la réception du tremplin
-const X = 1300; // décalage horizontal des sections après la réception
+class Grid {
+  g: string[][];
+  constructor(public w: number, public h: number) {
+    this.g = Array.from({ length: h }, () => Array<string>(w).fill('.'));
+  }
+  /** Remplit le rectangle de tuiles [x0..x1] × [y0..y1] (inclus). */
+  rect(x0: number, y0: number, x1: number, y1: number, c = '#') {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) this.g[y][x] = c;
+    return this;
+  }
+  set(x: number, y: number, c: string) { this.g[y][x] = c; return this; }
+  /** Fosse à pics : creuse le sol entre x0 et x1 (lignes y0..21), pics sur la ligne 21. */
+  pit(x0: number, x1: number, y0: number) {
+    this.rect(x0, y0, x1, 21, '.');
+    this.rect(x0, 21, x1, 21, '^');
+    return this;
+  }
+  rows() { return this.g.map((r) => r.join('')); }
+}
 
-export function testLevel(): LevelDef {
-  const solids: number[][] = [];
-  const hazards: number[][] = [];
-  const y = (v: number) => v + D;
-  const x = (v: number) => v + X;
+/** Salle standard : plafond, murs gauche/droite avec ouvertures (lignes ouvertes incluses). */
+function room(w: number, open: { left?: [number, number]; right?: [number, number] }) {
+  const g = new Grid(w, 23);
+  g.rect(0, 0, w - 1, 0);
+  g.rect(0, 0, 0, 22);
+  g.rect(w - 1, 0, w - 1, 22);
+  if (open.left) g.rect(0, open.left[0], 0, open.left[1], '.');
+  if (open.right) g.rect(w - 1, open.right[0], w - 1, open.right[1], '.');
+  return g;
+}
 
-  // mur à gauche du départ
-  solids.push(rect(-700, -1200, -400, B));
+export function testLevel(): RoomDef[] {
+  // 1 — courir et sauter
+  const r1 = room(40, { right: [13, 18] });
+  r1.rect(0, 19, 39, 22).rect(10, 18, 11, 18).rect(17, 17, 18, 18).pit(24, 27, 19).pit(31, 33, 19).set(3, 18, 'S');
 
-  // A + B + C : départ plat, bosses façon Tiny Wings (tendance descendante), longue descente, tremplin à ~30°
-  const a = new Path().start(-400, 0).line(1200, 0)
-    .smooth(1600, 160).smooth(2000, 60)
-    .smooth(2450, 280).smooth(2850, 180)
-    .smooth(3300, 440).smooth(3700, 340)
-    .smooth(4200, 600).smooth(4500, 560)
-    .smooth(5900, 1300).line(6300, 1300)
-    .quad(6850, 1300, 7150, 1127);
-  solids.push(a.ground(B));
+  // 2 — saut à hauteur variable : petit saut sous un plafond bas, grand saut sur une marche
+  const r2 = room(40, { left: [13, 18], right: [13, 18] });
+  r2.rect(0, 19, 39, 22).rect(8, 0, 15, 15).set(11, 18, '^').set(12, 18, '^')
+    .rect(22, 17, 30, 18).pit(34, 36, 19).set(2, 18, 'S');
 
-  // réception : petite bosse sous la montée du vol, longue descente sous la retombée
-  // (atterrir dans la pente convertit la chute en vitesse), puis une piste pour reprendre la main
-  const b = new Path().start(7150, 1180).smooth(7800, 1130).smooth(9600, y(1400)).line(x(9500), y(1400));
-  solids.push(b.ground(B));
+  // 3 — plateformes au-dessus du vide (coyote time, saut mémorisé)
+  const r3 = room(40, { left: [13, 18], right: [11, 16] });
+  r3.rect(0, 19, 6, 22).rect(7, 22, 35, 22).pit(7, 35, 19)
+    .rect(10, 17, 11, 17).rect(15, 15, 16, 15).rect(20, 16, 22, 16).rect(26, 14, 27, 14).rect(31, 16, 32, 16)
+    .rect(36, 17, 39, 22).set(2, 18, 'S');
 
-  // D : plateformes au-dessus d'une fosse à pics. Trous franchissables à la vitesse de course
-  // (on peut repartir arrêté du point de passage), confortables avec de l'élan.
-  solids.push(new Path().start(x(9720), y(1400)).line(x(10100), y(1400)).ground(B));
-  solids.push(new Path().start(x(10340), y(1360)).line(x(10700), y(1360)).ground(B));
-  solids.push(rect(x(9500), y(1720), x(10960), B)); // fond de la fosse
-  hazards.push(...spikes(x(9500), x(10960), y(1720), 28));
+  // 4 — glissade : passages d'une tuile de haut (glisser vite ou ramper), puis un trou à la sortie
+  const r4 = room(40, { left: [11, 16], right: [11, 16] });
+  r4.rect(0, 17, 39, 22).rect(8, 0, 13, 15).rect(20, 0, 27, 15).pit(30, 32, 17).set(2, 16, 'S');
 
-  // E + F : sol continu du tunnel aux marches
-  const c = new Path().start(x(10960), y(1400)).line(x(11300), y(1400)).line(x(12300), y(1460)).line(x(14000), y(1460))
-    // G : marches et rebords
-    .line(x(14000), y(1396)).line(x(14240), y(1396))
-    .line(x(14240), y(1332)).line(x(14480), y(1332))
-    .line(x(14480), y(1268)).line(x(15000), y(1268))
-    .line(x(15000), y(1158)).line(x(15300), y(1158))
-    // H : descente finale et arrivée
-    .smooth(x(16400), y(1700)).line(x(18000), y(1700));
-  solids.push(c.ground(B));
+  // 5 — rebords et coins : piliers de plus en plus hauts, un bloc pour la correction de coin
+  const r5 = room(40, { left: [11, 16], right: [4, 8] });
+  r5.rect(0, 17, 8, 22).rect(9, 22, 39, 22).rect(9, 21, 39, 21, '^')
+    .rect(10, 15, 13, 22).rect(16, 13, 19, 22).rect(22, 11, 25, 22).rect(28, 9, 39, 22)
+    .rect(14, 10, 14, 10).set(3, 16, 'S');
 
-  // tunnel bas : plafond à 42 px du sol (debout = 56 px, en glissade = 28 px)
-  solids.push([x(11300), y(900), x(12300), y(900), x(12300), y(1460) - 42, x(11300), y(1400) - 42]);
+  // 6 — enchaînement, salle large (la caméra défile) et arrivée
+  const r6 = room(80, { left: [4, 8] });
+  r6.rect(0, 9, 9, 22).rect(10, 19, 79, 22)
+    .rect(18, 17, 19, 18).pit(24, 27, 19)
+    .rect(32, 0, 37, 17)
+    .rect(40, 0, 46, 15).set(42, 18, '^').set(43, 18, '^')
+    .rect(50, 16, 55, 18).pit(56, 59, 19)
+    .rect(74, 15, 74, 18, 'F').set(3, 8, 'S');
 
-  // pics au sol ; le second est sous un plafond : il faut un petit saut (saut à hauteur variable)
-  hazards.push(...spikes(x(12800), x(12900), y(1460), 24));
-  hazards.push(...spikes(x(13300), x(13372), y(1460), 24));
-  solids.push(rect(x(13220), y(1100), x(13480), y(1460) - 150));
-
-  // bloc flottant près du dernier rebord : teste la correction de coin de la tête
-  solids.push(rect(x(14830), y(1050), x(14960), y(1110)));
-
-  // mur de fin
-  solids.push(rect(x(18000), y(1000), x(18300), B));
-
-  return {
-    solids,
-    hazards,
-    spawn: { x: 0, y: -15 },
-    checkpoints: [x(9350), x(11000), x(12500), x(13900)],
-    finishX: x(17400),
-    killY: y(2400),
-  };
+  return [
+    { name: '1 · Courir et sauter', x: 0, y: 0, rows: r1.rows() },
+    { name: '2 · Saut à hauteur variable', x: 40, y: 0, rows: r2.rows() },
+    { name: '3 · Plateformes (coyote, saut mémorisé)', x: 80, y: 0, rows: r3.rows() },
+    { name: '4 · Glissade', x: 120, y: 0, rows: r4.rows() },
+    { name: '5 · Rebords et coins', x: 160, y: 0, rows: r5.rows() },
+    { name: '6 · Enchaînement', x: 200, y: 0, rows: r6.rows() },
+  ];
 }

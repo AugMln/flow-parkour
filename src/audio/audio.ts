@@ -57,19 +57,19 @@ export class Audio {
     if (!ctx) return;
     const t = ctx.currentTime, V = this.view;
     this.master.gain.setTargetAtTime(V.volume, t, 0.05);
-    const f = alive ? Math.min(1, Math.max(0, (speed - 150) / 2400)) : 0;
+    const f = alive ? Math.min(1, Math.max(0, (speed - 100) / 200)) : 0;
     this.windGain.gain.setTargetAtTime(f * f * 0.55 * V.wind, t, 0.08);
     this.windFilter.frequency.setTargetAtTime(250 + f * 2600, t, 0.08);
     this.toneGain.gain.setTargetAtTime(Math.max(0, f - 0.15) * 0.08 * V.speedTone, t, 0.1);
     this.toneOsc.frequency.setTargetAtTime(55 + f * 140, t, 0.1);
-    const sl = alive && grounded && sliding ? Math.min(1, speed / 1200) : 0;
+    const sl = alive && grounded && sliding && speed > 30 ? Math.min(1, speed / 150) : 0;
     this.slideGain.gain.setTargetAtTime(sl * 0.35 * V.sfx, t, 0.03);
     this.slideFilter.frequency.setTargetAtTime(700 + sl * 2200, t, 0.05);
 
     // pas de course
-    if (alive && grounded && !sliding && speed > 120) {
+    if (alive && grounded && !sliding && speed > 30) {
       this.stepAcc += moved;
-      if (this.stepAcc > 78) { this.stepAcc = 0; this.thud(0.06 + Math.min(0.08, speed / 8000), 900 + Math.random() * 300, 0.03); }
+      if (this.stepAcc > 14) { this.stepAcc = 0; this.thud(0.07, 900 + Math.random() * 300, 0.03); }
     }
     void dt;
   }
@@ -79,18 +79,19 @@ export class Audio {
     for (const e of events) {
       switch (e.type) {
         case 'jump': this.sweep(240, 520, 0.09, 0.12, 'triangle'); this.thud(0.08, 1200, 0.03); break;
+        case 'slidejump': this.sweep(200, 700, 0.12, 0.13, 'triangle'); this.thud(0.15, 2500, 0.08); break;
+        case 'room': this.chime([660, 990], 0.08); break;
         case 'land': {
-          const k = Math.min(1, e.v / 1800);
+          const k = Math.min(1, e.v / 240);
           this.boom(0.12 + k * 0.55, 90 + k * 40);
           this.thud(0.08 + k * 0.25, 500 + k * 400, 0.06 + k * 0.08);
           break;
         }
         case 'slide': this.thud(0.15, 2500, 0.12); break;
-        case 'bump': this.boom(Math.min(0.5, e.v / 2000), 70); this.thud(0.25, 700, 0.08); break;
+        case 'bump': this.boom(Math.min(0.4, e.v / 400), 70); this.thud(0.2, 700, 0.06); break;
         case 'bonk': this.sweep(500, 300, 0.07, 0.1, 'square'); break;
         case 'death': this.sweep(320, 50, 0.45, 0.3, 'sawtooth'); this.thud(0.5, 400, 0.3); break;
         case 'respawn': this.sweep(300, 900, 0.18, 0.08, 'sine'); break;
-        case 'checkpoint': this.chime([660, 990], 0.12); break;
         case 'finish': this.chime([523, 659, 784, 1047], 0.16); break;
       }
     }

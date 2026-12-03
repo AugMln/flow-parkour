@@ -1,159 +1,149 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSimParams, RADIUS, type SimParams } from '../src/sim/constants';
-import { buildLevel, type LevelDef } from '../src/sim/geometry';
+import { defaultSimParams, type SimParams } from '../src/sim/constants';
 import { hashWorld } from '../src/sim/hash';
 import { BTN } from '../src/sim/input';
+import { buildLevel } from '../src/sim/level';
 import { MODE } from '../src/sim/player';
 import { makeRng, nextU32 } from '../src/sim/rng';
 import { createWorld, step, type World } from '../src/sim/world';
-import { rect, Path } from '../src/levels/builder';
 import { testLevel } from '../src/levels/test';
 
-function world(def: LevelDef, params: Partial<SimParams> = {}): World {
-  return createWorld(buildLevel(def), { ...defaultSimParams(), ...params });
+/** Salle de test 60 × 12 à partir de lignes intérieures (sol ajouté dessous). */
+function world(inner: string[], params: Partial<SimParams> = {}): World {
+  const w = 60;
+  const rows = ['#'.repeat(w)];
+  for (const r of inner) rows.push(('#' + r).padEnd(w - 1, '.') + '#');
+  rows.push('#'.repeat(w), '#'.repeat(w));
+  return createWorld(buildLevel([{ name: 'test', x: 0, y: 0, rows }]), { ...defaultSimParams(), ...params });
 }
-function run(w: World, buttons: number, frames: number) {
-  for (let i = 0; i < frames; i++) step(w, buttons);
-}
-const flat = (extra: Partial<LevelDef> = {}): LevelDef => ({
-  solids: [rect(-2000, 0, 20000, 500)], hazards: [], spawn: { x: 0, y: -RADIUS - 1 },
-  checkpoints: [], finishX: 1e9, killY: 5000, ...extra,
-});
+const open = (n: number) => Array<string>(n).fill('');
+function run(w: World, b: number, n: number) { for (let i = 0; i < n; i++) step(w, b); }
 
-describe('sol et course', () => {
-  it('atterrit au départ et atteint la vitesse de course', () => {
-    const w = world(flat());
-    run(w, 0, 5);
-    expect(w.p.mode).toBe(MODE.GROUND);
-    run(w, BTN.RIGHT, 60);
-    expect(w.p.gsp).toBeCloseTo(w.params.runSpeed, 5);
-    expect(w.p.y).toBeCloseTo(-RADIUS, 6);
+describe('course', () => {
+  it('atteint la vitesse de course en quelques images et s\'arrête net', () => {
+    const w = world([...open(8), '..S']);
+    run(w, BTN.RIGHT, 6);
+    expect(w.p.vx).toBe(w.params.maxRun);
+    run(w, 0, 6);
+    expect(w.p.vx).toBe(0);
   });
-
-  it('garde son élan au-dessus de la vitesse de course', () => {
-    const w = world(flat());
-    run(w, 0, 3);
-    w.p.gsp = 1500;
-    run(w, BTN.RIGHT, 60);
-    expect(w.p.gsp).toBeGreaterThan(1400);
+  it('demi-tour en moins de 12 images', () => {
+    const w = world([...open(8), '..........S']);
+    run(w, BTN.RIGHT, 20);
+    run(w, BTN.LEFT, 12);
+    expect(w.p.vx).toBe(-w.params.maxRun);
   });
-
-  it("la glissade accélère en descente plus que la course", () => {
-    const slope = new Path().start(-200, 0).line(0, 0).line(2000, 1000).line(4000, 1000).ground(3000);
-    const def = flat({ solids: [slope] });
-    const run1 = world(def), slide = world(def);
-    run(run1, 0, 3); run(slide, 0, 3);
-    run(run1, BTN.RIGHT, 150);
-    run(slide, BTN.RIGHT, 20); run(slide, BTN.RIGHT | BTN.DOWN, 130);
-    expect(slide.p.sliding).toBe(true);
-    expect(slide.p.gsp).toBeGreaterThan(run1.p.gsp + 200);
+  it('positions toujours entières (pas de flou sous-pixel)', () => {
+    const w = world([...open(8), '..S']);
+    for (let i = 0; i < 100; i++) { step(w, i % 30 < 20 ? BTN.RIGHT | (i % 40 === 0 ? BTN.JUMP : 0) : 0); expect(Number.isInteger(w.p.x) && Number.isInteger(w.p.y)).toBe(true); }
   });
 });
 
-describe('saut et assistances', () => {
-  it('saut à hauteur variable : relâcher tôt saute moins haut', () => {
-    const tall = world(flat()), short = world(flat());
-    run(tall, 0, 3); run(short, 0, 3);
-    let minTall = 0, minShort = 0;
-    for (let i = 0; i < 60; i++) {
-      step(tall, BTN.JUMP); step(short, i < 2 ? BTN.JUMP : 0);
-      minTall = Math.min(minTall, tall.p.y); minShort = Math.min(minShort, short.p.y);
-    }
-    expect(-minTall).toBeGreaterThan(120);
-    expect(-minShort).toBeLessThan(-minTall * 0.5);
+describe('saut', () => {
+  function apex(holdFrames: number) {
+    const w = world([...open(8), '..S']);
+    const y0 = w.p.y;
+    let top = 0;
+    for (let i = 0; i < 60; i++) { step(w, i < holdFrames ? BTN.JUMP : 0); top = Math.max(top, y0 - w.p.y); }
+    return top;
+  }
+  it('hauteur variable : appui court ≈ 1 tuile, appui long ≈ 3 tuiles', () => {
+    expect(apex(1)).toBeLessThanOrEqual(10);
+    expect(apex(30)).toBeGreaterThanOrEqual(22);
+    expect(apex(30)).toBeLessThanOrEqual(32);
+    expect(apex(6)).toBeGreaterThan(apex(1));
+    expect(apex(6)).toBeLessThan(apex(30));
   });
 
-  const ledge = (): LevelDef => flat({ solids: [rect(-2000, 0, 200, 3000)], killY: 2900 });
-  function leaveLedgeThenJump(lateFrames: number): boolean {
-    const w = world(ledge());
-    run(w, 0, 3);
+  function coyote(late: number) {
+    // rebord à x = 3 tuiles ; on court vers la droite et on saute `late` images après l'avoir quitté
+    const w = createWorld(buildLevel([{ name: 't', x: 0, y: 0, rows: [
+      '#'.repeat(30), ...Array(8).fill('#' + '.'.repeat(28) + '#'), '#.S' + '.'.repeat(26) + '#', '####' + '.'.repeat(25) + '#', '####' + '^'.repeat(25) + '#', '#'.repeat(30),
+    ] }]), defaultSimParams());
     let left = -1;
-    for (let i = 0; i < 200 && left < 0; i++) { step(w, BTN.RIGHT); if (w.p.mode === MODE.AIR) left = i; }
-    run(w, BTN.RIGHT, lateFrames - 1);
-    const vyBefore = w.p.vy;
+    for (let i = 0; i < 60 && left < 0; i++) { step(w, BTN.RIGHT); if (w.p.mode === MODE.AIR) left = i; }
+    run(w, BTN.RIGHT, late - 1);
     step(w, BTN.RIGHT | BTN.JUMP);
-    return w.p.vy < vyBefore - 300;
+    return w.p.vy < 0;
   }
   it('coyote time : saut accordé juste après le rebord, pas après', () => {
     const c = defaultSimParams().coyoteFrames;
-    expect(leaveLedgeThenJump(1)).toBe(true);
-    expect(leaveLedgeThenJump(c)).toBe(true);
-    expect(leaveLedgeThenJump(c + 2)).toBe(false);
+    expect(coyote(1)).toBe(true);
+    expect(coyote(c - 1)).toBe(true);
+    expect(coyote(c + 2)).toBe(false);
   });
 
-  function bufferedJump(early: number): boolean {
-    const w = world(flat({ spawn: { x: 0, y: -400 } }));
-    // trouver l'image d'atterrissage
-    const probe = world(flat({ spawn: { x: 0, y: -400 } }));
+  function buffered(early: number) {
+    const probe = world([...open(2), '..S', ...open(6)]);
     let landAt = 0;
-    while (probe.p.mode !== MODE.GROUND) { step(probe, 0); landAt++; }
+    while (probe.p.mode !== MODE.GROUND || landAt === 0) { step(probe, 0); landAt++; if (landAt > 200) break; }
+    const w = world([...open(2), '..S', ...open(6)]);
     run(w, 0, landAt - early - 1);
     step(w, BTN.JUMP);
     run(w, 0, early + 2);
-    return w.p.mode === MODE.AIR && w.p.vy < 0;
+    return w.p.vy < 0;
   }
   it('saut mémorisé : appuyé un peu avant l\'atterrissage, il part quand même', () => {
     const b = defaultSimParams().bufferFrames;
-    expect(bufferedJump(2)).toBe(true);
-    expect(bufferedJump(b - 1)).toBe(true);
-    expect(bufferedJump(b + 4)).toBe(false);
+    expect(buffered(1)).toBe(true);
+    expect(buffered(b - 1)).toBe(true);
+    expect(buffered(b + 4)).toBe(false);
   });
 
-  it("atterrir sur une descente convertit la chute en vitesse", () => {
-    const slope = new Path().start(-1000, -500).line(1000, 500).ground(3000);
-    const w = world(flat({ solids: [slope], spawn: { x: 0, y: -400 } }));
-    let n = 0;
-    while (w.p.mode !== MODE.GROUND && n++ < 200) step(w, 0);
-    expect(w.p.mode).toBe(MODE.GROUND);
-    expect(w.p.gsp).toBeGreaterThan(200);
-  });
-
-  it('correction de coin : la tête frôle un rebord et passe quand même', () => {
-    // plafond dont le bord est 6 px à droite de l'axe du personnage
-    const def = flat({ solids: [rect(-2000, 0, 2000, 500), rect(-500, -200, 6 - RADIUS, -150)] });
-    const w = world(def);
-    run(w, 0, 3);
+  it('correction de coin : la tête frôle un bloc et passe quand même', () => {
+    // bloc au-dessus, dont le bord est à 2 px de la boîte du personnage
+    const w = world(['', '', '', '', '###', ...open(3), '.S']);
+    // personnage centré en x = 1,5 tuile = 12 → boîte 8..16 ; bloc colonnes 1-3 = 8..32 → décalons
+    w.p.x = 34 - 2; // boîte 28..36 : chevauche le bloc (8..32) de 4 px
+    const y0 = w.p.y;
     let top = 0;
-    for (let i = 0; i < 40; i++) { step(w, BTN.JUMP); top = Math.min(top, w.p.y); }
-    expect(-top).toBeGreaterThan(150);
+    for (let i = 0; i < 40; i++) { step(w, BTN.JUMP); top = Math.max(top, y0 - w.p.y); }
+    expect(top).toBeGreaterThan(20);
   });
 });
 
-describe('glissade sous un plafond bas', () => {
-  const tunnel = () => flat({ solids: [rect(-2000, 0, 5000, 500), rect(400, -400, 1200, -42)] });
-  it('debout, on est bloqué ; en glissade, on passe', () => {
-    const stand = world(tunnel()), slide = world(tunnel());
-    run(stand, 0, 3); run(slide, 0, 3);
-    run(stand, BTN.RIGHT, 180);
-    run(slide, BTN.RIGHT, 40); run(slide, BTN.RIGHT | BTN.DOWN, 140);
-    expect(stand.p.x).toBeLessThan(400);
-    expect(slide.p.x).toBeGreaterThan(1200);
-    expect(slide.p.mode).toBe(MODE.GROUND);
+describe('glissade', () => {
+  const tunnel = [...open(6), '..........##########', '..........##########', '.S'];
+  it('debout on est bloqué par un passage bas ; en glissade on passe', () => {
+    const stand = world(tunnel), slide = world(tunnel);
+    run(stand, BTN.RIGHT, 120);
+    run(slide, BTN.RIGHT, 20); run(slide, BTN.RIGHT | BTN.DOWN, 160);
+    expect(stand.p.x).toBeLessThanOrEqual(11 * 8 - 4); // le passage commence à la colonne 11
+    expect(slide.p.x).toBeGreaterThan(20 * 8);
+  });
+  it('la glissade conserve l\'élan, accroupi à l\'arrêt on ne bouge presque pas', () => {
+    const w = world([...open(8), '.S']);
+    run(w, BTN.RIGHT, 30);
+    run(w, BTN.DOWN, 10);
+    expect(Math.abs(w.p.vx)).toBeGreaterThan(70);
+    expect(w.p.duck).toBe(true);
+  });
+  it('saut glissé : plus rapide, un peu moins haut', () => {
+    const w = world([...open(8), '.S']);
+    run(w, BTN.RIGHT, 30);
+    run(w, BTN.RIGHT | BTN.DOWN, 2);
+    step(w, BTN.RIGHT | BTN.DOWN | BTN.JUMP);
+    expect(w.p.vx).toBeGreaterThan(w.params.maxRun + 30);
   });
 });
 
-describe('bosses', () => {
-  const bump = () => flat({ solids: [new Path().start(-2000, 0).line(0, 0).smooth(300, -120).smooth(600, 0).line(4000, 0).ground(500)] });
-  it('à vitesse de course on reste collé, très vite on décolle', () => {
-    const slow = world(bump()), fast = world(bump());
-    run(slow, 0, 3); run(fast, 0, 3);
-    let slowAir = 0, fastAir = 0;
-    for (let i = 0; i < 120; i++) { step(slow, BTN.RIGHT); if (slow.p.mode === MODE.AIR) slowAir++; }
-    fast.p.gsp = 1400;
-    for (let i = 0; i < 60; i++) { step(fast, BTN.RIGHT); if (fast.p.mode === MODE.AIR) fastAir++; }
-    expect(slowAir).toBe(0);
-    expect(fastAir).toBeGreaterThan(5);
+describe('mort et salles', () => {
+  it('les pics tuent, on réapparaît au point de la salle', () => {
+    const w = world([...open(8), '.S...^^^']);
+    let died = false;
+    for (let i = 0; i < 200; i++) { step(w, BTN.RIGHT); if (w.p.mode === MODE.DEAD) died = true; }
+    expect(died).toBe(true);
+    expect(w.deaths).toBeGreaterThan(0);
   });
 });
 
 describe('déterminisme', () => {
   function randomRun(seed: number, frames: number): string {
-    const w = world(testLevel());
+    const w = createWorld(buildLevel(testLevel()), defaultSimParams());
     const r = makeRng(seed);
     let b = 0;
     for (let i = 0; i < frames; i++) {
-      if (i % 7 === 0) b = nextU32(r) & (BTN.LEFT | BTN.RIGHT | BTN.DOWN | BTN.JUMP);
-      if ((b & BTN.LEFT) && (nextU32(r) & 3)) b = (b & ~BTN.LEFT) | BTN.RIGHT; // surtout vers la droite
+      if (i % 7 === 0) b = (nextU32(r) & (BTN.LEFT | BTN.RIGHT | BTN.DOWN | BTN.JUMP));
       step(w, b);
     }
     return hashWorld(w);
@@ -161,13 +151,5 @@ describe('déterminisme', () => {
   it('mêmes entrées → même empreinte après 10 000 images', () => {
     expect(randomRun(1234, 10000)).toBe(randomRun(1234, 10000));
     expect(randomRun(1234, 10000)).not.toBe(randomRun(99, 10000));
-  });
-});
-
-describe('niveau de test', () => {
-  it('ne se coince pas : en courant à droite on dépasse les bosses', () => {
-    const w = world(testLevel());
-    run(w, BTN.RIGHT, 60 * 12);
-    expect(w.p.x).toBeGreaterThan(6000);
   });
 });

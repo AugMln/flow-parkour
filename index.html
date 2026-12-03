@@ -13,13 +13,14 @@
 
   <div id="hud">
     <div id="timer">0:00.00</div>
-    <div id="speed"><span id="kmh">0</span> km/h</div>
+    <div id="speed">morts : <span id="deaths">0</span></div>
     <div id="split"></div>
     <div id="best"></div>
   </div>
+  <div id="room"></div>
   <div id="msg"></div>
   <div id="toast"></div>
-  <div id="version">v0.1 · couche 1</div>
+  <div id="version">v0.2 · couche 1 (précision)</div>
 
   <div id="touchbar">
     <button id="btnRestart" aria-label="Recommencer">↻</button>
@@ -28,23 +29,24 @@
 
   <div id="start">
     <div class="card">
-      <h1>FLOW <small>prototype · couche 1</small></h1>
-      <p class="lead">Course, saut, glissade. Le but : régler la sensation.</p>
+      <h1>FLOW <small>prototype · couche 1 · précision</small></h1>
+      <p class="lead">Course, saut, glissade, en six salles. Le but : régler la sensation.</p>
       <div class="cols">
         <div>
           <h2>Clavier</h2>
           <p><b>← →</b> ou <b>Q D</b> / <b>A D</b> : courir<br>
-          <b>Espace</b>, <b>↑</b>, <b>Z</b>/<b>W</b> : sauter (maintenir = plus haut)<br>
-          <b>↓</b>, <b>S</b>, <b>Maj</b> : glisser (garde l'élan, accélère en descente)<br>
+          <b>Espace</b> ou <b>C</b> : sauter (maintenir = plus haut)<br>
+          <b>↓</b>, <b>S</b> ou <b>Maj</b> : s'accroupir ; en courant = glissade (passe sous les passages bas)<br>
+          Glissade + saut = saut glissé, plus rapide<br>
           <b>R</b> recommencer · <b>T</b> revoir · <b>G</b> fantôme · <b>M</b> ralenti · <b>F1</b> réglages</p>
           <h2>Manette</h2>
-          <p>Stick : courir · <b>A</b> : sauter · <b>B</b>/gâchettes : glisser · <b>Start</b> : recommencer</p>
+          <p>Stick/croix : bouger · <b>A</b> : sauter · bas ou gâchettes : glisser · <b>Start</b> : recommencer</p>
         </div>
         <div>
           <h2>Mobile (paysage)</h2>
-          <p>Le personnage court tout seul.<br>
-          <b>Toucher</b> : sauter (maintenir = plus haut)<br>
-          <b>Glisser vers le bas</b> et garder le doigt : glissade</p>
+          <p><b>Moitié gauche</b> : glisser le pouce pour bouger (vers le bas = glissade)<br>
+          <b>Moitié droite</b> : sauter (maintenir = plus haut)<br>
+          Autre schéma à essayer (⚙ &gt; Tactile) : course automatique à une main.</p>
         </div>
       </div>
       <p class="go">Appuie sur une touche ou touche l'écran pour commencer</p>

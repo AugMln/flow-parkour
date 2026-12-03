@@ -145,14 +145,14 @@ export class Scarf {
     }
   }
 
-  draw(ctx: CanvasRenderingContext2D, color: string) {
+  draw(ctx: CanvasRenderingContext2D, color: string, width = 1) {
     const P = this.pts;
     if (P.length < 2) return;
     ctx.strokeStyle = color;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (let i = 1; i < P.length; i++) {
-      ctx.lineWidth = 6 * (1 - i / P.length) + 1.5;
+      ctx.lineWidth = (6 * (1 - i / P.length) + 1.5) * width;
       ctx.beginPath();
       ctx.moveTo(P[i - 1].x, P[i - 1].y);
       ctx.lineTo(P[i].x, P[i].y);

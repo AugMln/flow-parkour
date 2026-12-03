@@ -7,9 +7,9 @@ const buf = new DataView(new ArrayBuffer(8));
 export function hashWorld(w: World): string {
   const p = w.p;
   const nums = [
-    p.x, p.y, p.vx, p.vy, p.mode, p.edge, p.s, p.gsp, p.sliding ? 1 : 0, p.crouch ? 1 : 0, p.facing,
-    p.coyote, p.jumpBuffer, p.jumpRise ? 1 : 0, p.slideCooldown, p.deathTimer,
-    w.frame, w.time, w.checkpoint, w.deaths, w.freeze, w.finished ? 1 : 0,
+    p.x, p.y, p.rx, p.ry, p.vx, p.vy, p.mode, p.duck ? 1 : 0, p.facing, p.coyote, p.jumpBuffer,
+    p.varJumpTimer, p.varJumpSpeed, p.maxFallCur, p.deathTimer,
+    w.frame, w.time, w.room, w.deaths, w.finished ? 1 : 0, w.spawn.x, w.spawn.y,
   ];
   let h = 0x811c9dc5;
   for (const n of nums) {

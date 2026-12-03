@@ -1,14 +1,14 @@
 // Boucle principale : simulation à pas fixe 60 Hz (déterministe) + rendu interpolé à la fréquence de l'écran.
 import './style.css';
 import { Audio } from './audio/audio';
+import { Autoplay } from './debug/autoplay';
 import { Panel, loadSimParams, loadViewParams, toast } from './debug/panel';
 import { formatTime, loadBest, saveBest, type Recording } from './debug/recorder';
 import { Input } from './input/input';
 import { testLevel } from './levels/test';
 import { Renderer, type GhostView } from './render/renderer';
-import { toKmh } from './render/presentation';
 import { DT } from './sim/constants';
-import { buildLevel } from './sim/geometry';
+import { buildLevel } from './sim/level';
 import { hashWorld } from './sim/hash';
 import { MODE } from './sim/player';
 import { createWorld, speedOf, step, type World } from './sim/world';
@@ -24,16 +24,17 @@ const audio = new Audio(view);
 const input = new Input(canvas, view);
 
 const $ = (id: string) => document.getElementById(id)!;
-const elTimer = $('timer'), elKmh = $('kmh'), elSplit = $('split'), elBest = $('best'), elMsg = $('msg');
+const elTimer = $('timer'), elDeaths = $('deaths'), elRoom = $('room'), elSplit = $('split'), elBest = $('best'), elMsg = $('msg');
 
+type Rec = Recording & { splits?: number[] };
 let world: World = createWorld(level, sim);
-let rec: Recording = newRecording();
+let rec: Rec = newRecording();
 let recording = true;
-let lastRec: Recording | null = null;
+let lastRec: Rec | null = null;
 let mode: 'play' | 'replay' = 'play';
 let replayIdx = 0;
-let replayRec: Recording | null = null;
-let ghost: { w: World; rec: Recording; i: number; px: number; py: number } | null = null;
+let replayRec: Rec | null = null;
+let ghost: { w: World; rec: Rec; i: number; px: number; py: number } | null = null;
 let ghostOn = true;
 let timeScale = 1;
 let prevX = world.p.x, prevY = world.p.y;
@@ -41,11 +42,10 @@ let started = false;
 let halted = false; // monde figé après la fin d'un replay
 let policy: ((w: World) => number) | null = null; // pilote automatique (tests)
 
-function newRecording(): Recording {
+function newRecording(): Rec {
   return { params: { ...sim }, inputs: [], device: input.device, finished: false, time: 0, hash: '', tampered: false };
 }
-
-function bestFor() { return loadBest(input.device); }
+const bestFor = () => loadBest(input.device) as Rec | null;
 
 function showMsg(html: string, ms = 0) {
   elMsg.innerHTML = html;
@@ -53,32 +53,33 @@ function showMsg(html: string, ms = 0) {
   clearTimeout((elMsg as any)._t);
   if (ms) (elMsg as any)._t = setTimeout(() => elMsg.classList.remove('show'), ms);
 }
-function hideMsg() { elMsg.classList.remove('show'); }
+const hideMsg = () => elMsg.classList.remove('show');
 
-function restart() {
+function closeAttempt() {
   if (mode === 'play' && rec.inputs.length > 0) {
     if (!rec.finished) { rec.hash = hashWorld(world); rec.time = world.time; }
     lastRec = rec;
   }
+}
+
+function restart() {
+  closeAttempt();
   mode = 'play';
   halted = false;
   world = createWorld(level, sim);
   rec = newRecording();
   recording = true;
   const best = bestFor();
-  ghost = ghostOn && best ? { w: createWorld(level, best.params), rec: best, i: 0, px: level.spawn.x, py: level.spawn.y } : null;
+  ghost = ghostOn && best ? { w: createWorld(level, best.params), rec: best, i: 0, px: level.rooms[0].spawns[0].x, py: level.rooms[0].spawns[0].y } : null;
   prevX = world.p.x; prevY = world.p.y;
-  renderer.snapTo(world.p.x, world.p.y);
+  renderer.snapTo(world);
   elSplit.textContent = '';
   hideMsg();
-  updateBestLabel();
+  updateHud(true);
 }
 
 function startReplay() {
-  if (mode === 'play' && rec.inputs.length > 0) {
-    if (!rec.finished) { rec.hash = hashWorld(world); rec.time = world.time; }
-    lastRec = rec;
-  }
+  closeAttempt();
   if (!lastRec) { toast('Aucune tentative à revoir'); return; }
   mode = 'replay';
   halted = false;
@@ -89,7 +90,7 @@ function startReplay() {
   recording = false;
   ghost = null;
   prevX = world.p.x; prevY = world.p.y;
-  renderer.snapTo(world.p.x, world.p.y);
+  renderer.snapTo(world);
   showMsg('▶ REVOIR', 1200);
 }
 
@@ -103,36 +104,28 @@ function endReplay() {
   replayRec = null;
 }
 
-function updateBestLabel() {
+function updateHud(force = false) {
+  elTimer.textContent = formatTime(world.time);
+  const d = String(world.deaths);
+  if (force || elDeaths.textContent !== d) elDeaths.textContent = d;
   const b = bestFor();
-  elBest.textContent = b ? `record ${input.device === 'tactile' ? 'tactile' : 'clavier/manette'} : ${formatTime(b.time)}` : '';
+  if (force) elBest.textContent = b ? `record ${input.device === 'tactile' ? 'tactile' : 'clavier/manette'} : ${formatTime(b.time)}` : '';
 }
 
-function onFinish() {
-  rec.finished = true;
-  rec.time = world.time;
-  rec.hash = hashWorld(world);
-  (rec as any).splits = [...world.splits];
-  recording = false;
+function showRoomName(i: number) {
+  elRoom.textContent = level.rooms[i].name;
+  elRoom.classList.add('show');
+  clearTimeout((elRoom as any)._t);
+  (elRoom as any)._t = setTimeout(() => elRoom.classList.remove('show'), 1800);
+}
+
+function onRoom(i: number) {
+  showRoomName(i);
   const best = bestFor();
-  const t = formatTime(world.time);
-  if (rec.tampered) {
-    showMsg(`<span class="big">${t}</span>constantes modifiées pendant la course : non enregistré\nR pour recommencer`);
-  } else if (!best || world.time < best.time) {
-    saveBest(rec);
-    const d = best ? ` (−${((best.time - world.time) / 60).toFixed(2)} s)` : '';
-    showMsg(`<span class="big">${t}</span>NOUVEAU RECORD${d}\nR pour recommencer · T pour revoir`);
-  } else {
-    showMsg(`<span class="big">${t}</span>record ${formatTime(best.time)} (+${((world.time - best.time) / 60).toFixed(2)} s)\nR pour recommencer · T pour revoir`);
-  }
-  updateBestLabel();
-}
-
-function onCheckpoint(i: number) {
-  const best = bestFor() as (Recording & { splits?: number[] }) | null;
-  const t = world.splits[i];
-  if (best?.splits && best.splits[i] !== undefined) {
-    const d = (t - best.splits[i]) / 60;
+  const k = world.splits.length - 1;
+  const t = world.splits[k];
+  if (best?.splits && best.splits[k] !== undefined) {
+    const d = (t - best.splits[k]) / 60;
     elSplit.textContent = `${d <= 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}`;
     elSplit.className = d <= 0 ? 'ahead' : 'behind';
   } else {
@@ -141,6 +134,27 @@ function onCheckpoint(i: number) {
   }
   clearTimeout((elSplit as any)._t);
   (elSplit as any)._t = setTimeout(() => { elSplit.textContent = ''; }, 2500);
+}
+
+function onFinish() {
+  rec.finished = true;
+  rec.time = world.time;
+  rec.hash = hashWorld(world);
+  rec.splits = [...world.splits];
+  recording = false;
+  const best = bestFor();
+  const t = formatTime(world.time);
+  const morts = `${world.deaths} mort${world.deaths > 1 ? 's' : ''}`;
+  if (rec.tampered || policy) {
+    showMsg(`<span class="big">${t}</span>${morts}\n${policy ? 'pilote automatique' : 'constantes modifiées pendant la course'} : non enregistré\nR pour recommencer`);
+  } else if (!best || world.time < best.time) {
+    saveBest(rec);
+    const d = best ? ` (−${((best.time - world.time) / 60).toFixed(2)} s)` : '';
+    showMsg(`<span class="big">${t}</span>${morts} · NOUVEAU RECORD${d}\nR pour recommencer · T pour revoir`);
+  } else {
+    showMsg(`<span class="big">${t}</span>${morts} · record ${formatTime(best.time)} (+${((world.time - best.time) / 60).toFixed(2)} s)\nR pour recommencer · T pour revoir`);
+  }
+  updateHud(true);
 }
 
 // --- panneau
@@ -168,8 +182,14 @@ function begin() {
   started = true;
   $('start').classList.add('hidden');
   audio.start();
+  showRoomName(world.room);
 }
-input.onFirstInput = () => { begin(); audio.start(); if (input.device === 'tactile') document.body.classList.add('touch'); rec.device = input.device; updateBestLabel(); };
+input.onFirstInput = () => {
+  begin();
+  if (input.device === 'tactile') document.body.classList.add('touch');
+  rec.device = input.device;
+  updateHud(true);
+};
 $('start').addEventListener('pointerdown', (e) => {
   e.preventDefault();
   if (e.pointerType !== 'mouse') {
@@ -185,14 +205,13 @@ $('btnPanel').addEventListener('pointerdown', (e) => { e.stopPropagation(); pane
 
 addEventListener('resize', () => renderer.resize());
 renderer.resize();
-renderer.snapTo(world.p.x, world.p.y);
-updateBestLabel();
+renderer.snapTo(world);
+updateHud(true);
 
 // --- boucle
 let acc = 0;
 let last = performance.now();
-let frameTimes: number[] = [];
-let lastMoved = 0;
+const frameTimes: number[] = [];
 
 function frame(now: number) {
   const realDt = Math.min(0.1, (now - last) / 1000);
@@ -222,10 +241,10 @@ function frame(now: number) {
     for (const ev of world.events) {
       if (ev.type === 'respawn') { prevX = p.x; prevY = p.y; }
       if (ev.type === 'finish' && mode === 'play' && recording) onFinish();
-      if (ev.type === 'checkpoint') onCheckpoint(ev.v);
-      if (view.vibration && navigator.vibrate) {
-        if (ev.type === 'land' && ev.v > 900) navigator.vibrate(Math.min(40, ev.v / 60));
-        else if (ev.type === 'death') navigator.vibrate(60);
+      if (ev.type === 'room') onRoom(ev.v);
+      if (view.vibration && navigator.vibrate && input.device === 'tactile') {
+        if (ev.type === 'land' && ev.v > 200) navigator.vibrate(12);
+        else if (ev.type === 'death') navigator.vibrate(50);
       }
     }
     renderer.onEvents(world.events, world);
@@ -244,23 +263,17 @@ function frame(now: number) {
   let gv: GhostView | null = null;
   if (ghost) {
     const g = ghost.w.p;
-    gv = { x: ghost.px + (g.x - ghost.px) * alpha, y: ghost.py + (g.y - ghost.py) * alpha, crouch: g.crouch, facing: g.facing, visible: g.mode !== MODE.DEAD };
+    gv = { x: ghost.px + (g.x - ghost.px) * alpha, y: ghost.py + (g.y - ghost.py) * alpha, duck: g.duck, facing: g.facing, visible: g.mode !== MODE.DEAD };
   }
-  renderer.draw(world, ix, iy, realDt, world.freeze > 0, gv);
+  renderer.draw(world, ix, iy, realDt, gv, input.device === 'tactile' ? input.touchUi() : null);
 
   const sp = speedOf(p);
-  const moved = Math.abs(ix - lastMoved);
-  lastMoved = ix;
-  audio.update(sp, p.mode === MODE.GROUND, p.sliding, p.mode !== MODE.DEAD, moved, realDt);
-
-  elTimer.textContent = formatTime(world.time);
-  elKmh.textContent = String(Math.round(toKmh(p.mode === MODE.DEAD ? 0 : sp)));
+  audio.update(sp, p.mode === MODE.GROUND, p.duck && Math.abs(p.vx) > world.params.slideMinSpeed, p.mode !== MODE.DEAD, Math.abs(p.vx) * realDt, realDt);
+  updateHud();
   if (panel.visible && (world.frame & 7) === 0) {
-    const st = p.mode === MODE.DEAD ? 'mort' : p.mode === MODE.AIR ? 'air' : p.sliding ? 'glissade' : 'sol';
-    const e = level.edges[p.edge];
-    const ang = p.mode === MODE.GROUND ? Math.round((Math.atan2(e.ty, e.tx) * 180) / Math.PI) : 0;
+    const st = p.mode === MODE.DEAD ? 'mort' : p.mode === MODE.AIR ? 'air' : p.duck ? (Math.abs(p.vx) > world.params.slideMinSpeed ? 'glissade' : 'accroupi') : 'sol';
     const fps = Math.round(frameTimes.length / frameTimes.reduce((a, b) => a + b, 0));
-    panel.setInfo(`${st} · ${Math.round(sp)} px/s · pente ${ang}° · ${fps} fps`);
+    panel.setInfo(`${st} · vx ${Math.round(p.vx)} vy ${Math.round(p.vy)} · ${fps} fps`);
   }
   requestAnimationFrame(frame);
 }
@@ -277,8 +290,8 @@ requestAnimationFrame(frame);
   begin,
   replay: startReplay,
   setPolicy(f: ((w: World) => number) | null) { policy = f; },
+  autoplay(on: boolean) { const bot = new Autoplay(); policy = on ? (w) => bot.next(w) : null; },
   hash: () => hashWorld(world),
-  /** Simule hors écran une suite d'entrées depuis le départ, renvoie l'empreinte finale. */
   simulate(inputs: number[]) {
     const w = createWorld(level, sim);
     for (const b of inputs) step(w, b);

@@ -18,6 +18,12 @@ html, body {
 #split.ahead { color: #58e08a; } #split.behind { color: #ff6b7a; }
 #best { font: 12px/1.4 ui-monospace, Consolas, monospace; opacity: .55; }
 
+#room {
+  position: fixed; left: 50%; bottom: 14%; transform: translateX(-50%); pointer-events: none;
+  font: 600 16px/1 system-ui, sans-serif; letter-spacing: 2px; text-transform: uppercase; color: #c3cad3;
+  text-shadow: 0 2px 8px rgba(0,0,0,.8); opacity: 0; transition: opacity .3s;
+}
+#room.show { opacity: .9; }
 #msg {
   position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); text-align: center;
   font-size: 22px; font-weight: 700; pointer-events: none; text-shadow: 0 2px 10px rgba(0,0,0,.8);
