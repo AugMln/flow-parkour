@@ -29,21 +29,22 @@ test('chargement, écran de départ, aucune erreur', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('le pilote automatique traverse les six salles : une capture par salle', async ({ page }) => {
+test('le pilote automatique traverse les neuf salles : une capture par salle', async ({ page }) => {
   test.skip(test.info().project.name !== 'pc', 'parcours complet sur PC uniquement');
   const errors = collectErrors(page);
   await page.goto('/');
   await ready(page);
   await page.keyboard.press('ArrowRight');
   await page.evaluate(() => { const g = (window as any).__game; g.restart(); g.autoplay(true); });
-  for (let r = 0; r < 6; r++) {
+  const n = await page.evaluate(() => (window as any).__game.level.rooms.length);
+  for (let r = 0; r < n; r++) {
     await page.waitForFunction((rr) => (window as any).__game.world.room >= rr, r, { timeout: 30_000 });
-    await page.waitForTimeout(r === 5 ? 1800 : 1000);
-    await shot(page, `0${r + 1}-salle`);
+    await page.waitForTimeout(r === 6 ? 1600 : 1000);
+    await shot(page, `salle-${r + 1}`);
   }
-  await page.waitForFunction(() => (window as any).__game.world.finished, null, { timeout: 30_000 });
+  await page.waitForFunction(() => (window as any).__game.world.finished, null, { timeout: 60_000 });
   await page.waitForTimeout(300);
-  await shot(page, '07-arrivee');
+  await shot(page, 'z-arrivee');
   const res = await page.evaluate(() => { const g = (window as any).__game; return { deaths: g.world.deaths, time: g.world.time, fps: g.fps() }; });
   console.log(`parcours : ${(res.time / 60).toFixed(2)} s, morts ${res.deaths}, ${res.fps} fps`);
   expect(res.deaths).toBe(0);

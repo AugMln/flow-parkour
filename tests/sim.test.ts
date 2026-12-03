@@ -137,6 +137,56 @@ describe('mort et salles', () => {
   });
 });
 
+describe('murs', () => {
+  // mur plein en colonne 11 ; le personnage apparaît en l'air, collé (S en 10) ou à distance (S en 6)
+  const wallRoom = (sCol: number) => world(['..........#', '.'.repeat(sCol) + 'S' + '.'.repeat(9 - sCol) + '#', ...Array<string>(9).fill('..........#')]);
+
+  it('pousser contre un mur en tombant freine la chute', () => {
+    const a = wallRoom(9), b = wallRoom(9);
+    run(a, BTN.RIGHT, 20);
+    run(b, 0, 20);
+    expect(a.p.wallSlide).toBe(1);
+    expect(a.p.vy).toBeLessThanOrEqual(a.params.wallSlideMax);
+    expect(b.p.vy).toBeGreaterThan(a.params.wallSlideMax * 2);
+  });
+
+  it('saut contre un mur : rebond vers l\'extérieur, direction imposée quelques images', () => {
+    const w = wallRoom(9);
+    run(w, BTN.RIGHT, 10);
+    step(w, BTN.RIGHT | BTN.JUMP);
+    expect(w.events.some((e) => e.type === 'walljump')).toBe(true);
+    expect(w.p.vx).toBeLessThan(0);
+    expect(w.p.vy).toBeLessThan(0);
+    const x0 = w.p.x;
+    run(w, BTN.RIGHT | BTN.JUMP, w.params.wallJumpForce - 1);
+    expect(w.p.x).toBeLessThan(x0 - 10); // on s'éloigne malgré la droite tenue
+  });
+
+  it('pas de rebond loin d\'un mur', () => {
+    const w = wallRoom(5);
+    run(w, 0, 5);
+    step(w, BTN.JUMP);
+    expect(w.events.some((e) => e.type === 'walljump' || e.type === 'jump')).toBe(false);
+  });
+
+  it('une cheminée de 4 tuiles se remonte en zigzag', () => {
+    const rows = Array<string>(10).fill('....#....#');
+    rows.push('.....S...#');
+    const w = world(rows);
+    const y0 = w.p.y;
+    let dir = 1, hold = 0;
+    run(w, BTN.RIGHT | BTN.JUMP, 20);
+    for (let i = 0; i < 160; i++) {
+      const touching = w.p.mode === MODE.AIR && w.p.wallSlide === dir;
+      let b = dir > 0 ? BTN.RIGHT : BTN.LEFT;
+      if (touching && hold === 0) { dir = -dir; hold = 20; step(w, 0); continue; }
+      if (hold > 0) { b |= BTN.JUMP; hold--; }
+      step(w, b);
+    }
+    expect(y0 - w.p.y).toBeGreaterThan(40);
+  });
+});
+
 describe('déterminisme', () => {
   function randomRun(seed: number, frames: number): string {
     const w = createWorld(buildLevel(testLevel()), defaultSimParams());

@@ -81,6 +81,7 @@ export class Audio {
         case 'jump': this.sweep(240, 520, 0.09, 0.12, 'triangle'); this.thud(0.08, 1200, 0.03); break;
         case 'slidejump': this.sweep(200, 700, 0.12, 0.13, 'triangle'); this.thud(0.15, 2500, 0.08); break;
         case 'room': this.chime([660, 990], 0.08); break;
+        case 'walljump': this.sweep(280, 620, 0.1, 0.12, 'triangle'); this.thud(0.14, 1600, 0.05); break;
         case 'land': {
           const k = Math.min(1, e.v / 240);
           this.boom(0.12 + k * 0.55, 90 + k * 40);

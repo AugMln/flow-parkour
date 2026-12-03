@@ -1,6 +1,6 @@
-// Niveau gris de test, couche 1 : six salles, chacune teste une chose.
+// Niveau gris de test. Couche 1 : salles 1 à 6 ; couche 2 (murs) : salles 7 à 9. Chaque salle teste une chose.
 // Repères : un saut complet monte de 3 tuiles (24 px) et franchit ~6 tuiles en courant.
-// Règle de confort : marches ≤ 2 tuiles, trous ≤ 4 tuiles.
+// Règle de confort : marches ≤ 2 tuiles, trous ≤ 4 tuiles, cheminées de 4 tuiles de large.
 import type { RoomDef } from '../sim/level';
 
 class Grid {
@@ -24,11 +24,11 @@ class Grid {
 }
 
 /** Salle standard : plafond, murs gauche/droite avec ouvertures (lignes ouvertes incluses). */
-function room(w: number, open: { left?: [number, number]; right?: [number, number] }) {
-  const g = new Grid(w, 23);
+function room(w: number, open: { left?: [number, number]; right?: [number, number] }, h = 23) {
+  const g = new Grid(w, h);
   g.rect(0, 0, w - 1, 0);
-  g.rect(0, 0, 0, 22);
-  g.rect(w - 1, 0, w - 1, 22);
+  g.rect(0, 0, 0, h - 1);
+  g.rect(w - 1, 0, w - 1, h - 1);
   if (open.left) g.rect(0, open.left[0], 0, open.left[1], '.');
   if (open.right) g.rect(w - 1, open.right[0], w - 1, open.right[1], '.');
   return g;
@@ -60,14 +60,32 @@ export function testLevel(): RoomDef[] {
     .rect(10, 15, 13, 22).rect(16, 13, 19, 22).rect(22, 11, 25, 22).rect(28, 9, 39, 22)
     .rect(14, 10, 14, 10).set(3, 16, 'S');
 
-  // 6 — enchaînement, salle large (la caméra défile) et arrivée
-  const r6 = room(80, { left: [4, 8] });
+  // 6 — enchaînement, salle large (la caméra défile)
+  const r6 = room(80, { left: [4, 8], right: [13, 18] });
   r6.rect(0, 9, 9, 22).rect(10, 19, 79, 22)
     .rect(18, 17, 19, 18).pit(24, 27, 19)
     .rect(32, 0, 37, 17)
     .rect(40, 0, 46, 15).set(42, 18, '^').set(43, 18, '^')
     .rect(50, 16, 55, 18).pit(56, 59, 19)
-    .rect(74, 15, 74, 18, 'F').set(3, 8, 'S');
+    .set(3, 8, 'S');
+
+  // 7 — rebond mural : une cheminée de 4 tuiles à remonter en zigzag (sol en dessous, aucun danger)
+  const r7 = room(40, { left: [13, 18], right: [1, 4] });
+  r7.rect(0, 19, 39, 22).rect(14, 0, 15, 15).rect(20, 5, 39, 22).set(2, 18, 'S');
+
+  // 8 — descente : glisser contre les murs pour se placer, éviter les avancées à pics
+  const r8 = room(24, { left: [1, 4], right: [31, 36] }, 40);
+  r8.rect(1, 5, 4, 39).rect(18, 0, 22, 30).rect(1, 37, 22, 39)
+    .rect(5, 12, 9, 12).rect(5, 11, 9, 11, '^')
+    .rect(12, 21, 17, 21).rect(12, 20, 17, 20, '^')
+    .rect(5, 29, 10, 29).rect(5, 28, 10, 28, '^')
+    .set(2, 4, 'S');
+
+  // 9 — enchaînement final : glissade, trou, cheminée, saut au sommet, arrivée
+  const r9 = room(60, { left: [13, 18] });
+  r9.rect(0, 19, 59, 22).rect(8, 0, 12, 17).pit(16, 19, 19)
+    .rect(24, 0, 25, 15).rect(30, 7, 59, 22).pit(38, 41, 7)
+    .rect(54, 3, 54, 6, 'F').set(2, 18, 'S');
 
   return [
     { name: '1 · Courir et sauter', x: 0, y: 0, rows: r1.rows() },
@@ -76,5 +94,8 @@ export function testLevel(): RoomDef[] {
     { name: '4 · Glissade', x: 120, y: 0, rows: r4.rows() },
     { name: '5 · Rebords et coins', x: 160, y: 0, rows: r5.rows() },
     { name: '6 · Enchaînement', x: 200, y: 0, rows: r6.rows() },
+    { name: '7 · Rebond mural (cheminée)', x: 280, y: 0, rows: r7.rows(), bot: [1, -2] },
+    { name: '8 · Descente le long des murs', x: 320, y: 0, rows: r8.rows(), bot: [1, 1] },
+    { name: '9 · Enchaînement final', x: 344, y: 18, rows: r9.rows(), bot: [1, -0.5] },
   ];
 }

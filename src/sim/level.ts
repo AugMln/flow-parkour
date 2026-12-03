@@ -7,6 +7,8 @@ export const T = { EMPTY: 0, SOLID: 1, SPIKE_UP: 2, SPIKE_DOWN: 3, FINISH: 4 } a
 export interface RoomDef {
   name: string;
   x: number; y: number; // position dans le monde, en tuiles
+  /** Sens de progression pour le pilote automatique : score = bx·x + by·y (défaut : vers la droite). */
+  bot?: [number, number];
   rows: string[]; // '#' plein, '.' vide, '^' pics vers le haut, 'v' pics vers le bas, 'S' apparition, 'F' arrivée
 }
 
@@ -14,6 +16,7 @@ export interface Room {
   name: string;
   x: number; y: number; w: number; h: number; // en pixels
   spawns: { x: number; y: number }[]; // pieds du personnage (centre bas), en pixels
+  bot: [number, number];
 }
 
 export interface Level {
@@ -43,7 +46,7 @@ export function buildLevel(defs: RoomDef[]): Level {
         if (c === 'S') spawns.push({ x: (d.x + i) * TILE + TILE / 2, y: (d.y + j + 1) * TILE });
       }
     });
-    rooms.push({ name: d.name, x: d.x * TILE, y: d.y * TILE, w: w * TILE, h: d.rows.length * TILE, spawns });
+    rooms.push({ name: d.name, x: d.x * TILE, y: d.y * TILE, w: w * TILE, h: d.rows.length * TILE, spawns, bot: d.bot ?? [1, -0.01] });
   }
   return { tx0: x0, ty0: y0, tw, th, tiles, rooms };
 }

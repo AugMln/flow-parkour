@@ -39,6 +39,12 @@ export const SIM_PARAM_DEFS = {
   slideJumpBoost: { v: 50, min: 0, max: 200, step: 1, group: 'Glissade', label: 'Élan du saut glissé' },
   slideJumpCap: { v: 200, min: 60, max: 500, step: 5, group: 'Glissade', label: 'Vitesse max. du saut glissé' },
 
+  // --- Murs
+  wallSlideMax: { v: 40, min: 0, max: 160, step: 1, group: 'Murs', label: 'Chute max contre un mur (px/s)' },
+  wallJumpH: { v: 130, min: 40, max: 300, step: 1, group: 'Murs', label: 'Rebond mural horizontal (px/s)' },
+  wallJumpForce: { v: 10, min: 0, max: 30, step: 1, group: 'Murs', label: 'Direction imposée après rebond (images)' },
+  wallJumpDist: { v: 3, min: 1, max: 8, step: 1, group: 'Murs', label: 'Distance max. au mur pour rebondir (px)' },
+
   // --- Assistances
   coyoteFrames: { v: 6, min: 0, max: 20, step: 1, group: 'Assistances', label: 'Coyote time (images)' },
   bufferFrames: { v: 5, min: 0, max: 20, step: 1, group: 'Assistances', label: 'Saut mémorisé (images)' },

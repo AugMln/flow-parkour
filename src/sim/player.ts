@@ -26,12 +26,25 @@ export function onGround(w: World): boolean {
   return collideAt(w, p.x, p.y + 1, p.duck);
 }
 
+/** Un mur à moins de `wallJumpDist` px du côté `s` (1 = droite, -1 = gauche) ? */
+function wallNear(w: World, s: number): boolean {
+  const p = w.p;
+  for (let d = 1; d <= w.params.wallJumpDist; d++) if (collideAt(w, p.x + s * d, p.y, p.duck)) return true;
+  return false;
+}
+
 export function updatePlayer(w: World, dir: number, down: boolean, jumpHeld: boolean) {
   const p = w.p, P = w.params;
   const grounded = onGround(w);
 
   if (grounded) p.coyote = P.coyoteFrames;
   else if (p.coyote > 0) p.coyote--;
+
+  // après un rebond mural, la direction est imposée quelques images (sinon on se recolle au mur)
+  if (p.forceTimer > 0) {
+    p.forceTimer--;
+    if (!grounded) dir = p.forceDir; else p.forceTimer = 0;
+  }
 
   // --- accroupi / glissade
   if (grounded && down && !p.duck) {
@@ -61,10 +74,15 @@ export function updatePlayer(w: World, dir: number, down: boolean, jumpHeld: boo
   }
   if (down && p.vy >= P.maxFall) p.maxFallCur = approach(p.maxFallCur, P.fastMaxFall, P.fastMaxAccel * DT);
   else p.maxFallCur = approach(p.maxFallCur, P.maxFall, P.fastMaxAccel * DT);
+  // glissade contre un mur : en chute, en poussant vers un mur collé
+  const slideDir = !grounded && !p.duck && dir !== 0 && p.vy >= 0 && collideAt(w, p.x + dir, p.y, false) ? dir : 0;
+  if (slideDir && !p.wallSlide) emit(w, 'wallslide', slideDir);
+  p.wallSlide = slideDir;
   if (!grounded) {
     let g = p.jumpHold ? P.holdGravity : P.gravity;
     if (Math.abs(p.vy) < P.halfGravThreshold && jumpHeld) g *= 0.5; // sommet adouci
-    p.vy = approach(p.vy, p.maxFallCur, g * DT);
+    const cap = p.wallSlide ? Math.min(P.wallSlideMax, p.maxFallCur) : p.maxFallCur;
+    p.vy = approach(p.vy, cap, g * DT);
   }
 
   // --- saut (immédiat, mémorisé ou coyote)
@@ -82,6 +100,21 @@ export function updatePlayer(w: World, dir: number, down: boolean, jumpHeld: boo
     p.jumpHold = 1;
     if (!collideAt(w, p.x, p.y, false)) p.duck = false;
     emit(w, slideJump ? 'slidejump' : 'jump', Math.abs(p.vx));
+  } else if (p.jumpBuffer > 0) {
+    // rebond mural : mur proche d'un côté → on part de l'autre (entre deux murs, on quitte celui qu'on pousse)
+    const wr = wallNear(w, 1), wl = wallNear(w, -1);
+    const wall = wr && wl ? (dir !== 0 ? dir : p.facing) : wr ? 1 : wl ? -1 : 0;
+    if (wall) {
+      p.jumpBuffer = 0;
+      p.vx = -wall * P.wallJumpH;
+      p.vy = -P.jumpSpeed;
+      p.jumpHold = 1;
+      p.forceDir = -wall;
+      p.forceTimer = P.wallJumpForce;
+      p.facing = -wall;
+      p.wallSlide = 0;
+      emit(w, 'walljump', -wall);
+    }
   }
 
   // --- déplacement
@@ -106,7 +139,7 @@ function moveX(w: World, amount: number) {
       }
     }
     if (hopped) continue;
-    if (Math.abs(p.vx) > 100) emit(w, 'bump', Math.abs(p.vx));
+    if (Math.abs(p.vx) > 140) emit(w, 'bump', Math.abs(p.vx));
     p.vx = 0;
     p.rx = 0;
     break;

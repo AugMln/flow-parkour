@@ -81,6 +81,16 @@ export class Renderer {
           P.burst(2 + k * 6, (i) => ({ x: ev.x, y: ev.y, vx: (i % 2 ? 1 : -1) * (10 + Math.random() * 30 * k), vy: -Math.random() * 8, life: 0.35, max: 0.35, size: 1 + Math.random(), grow: 3, color: '#8d96a1', drag: 5 }));
           break;
         }
+        case 'walljump': {
+          this.setSquash(1 - 0.2 * sq, 1 + 0.25 * sq);
+          const wx = ev.x - ev.v * 4;
+          P.burst(7, (i) => ({ x: wx, y: ev.y - 4 - i, vx: ev.v * (15 + Math.random() * 35), vy: (Math.random() - 0.6) * 40, life: 0.3, max: 0.3, size: 1 + Math.random(), grow: 2, color: '#8d96a1', drag: 4 }));
+          P.burst(4, () => ({ x: wx, y: ev.y - 6, vx: ev.v * (30 + Math.random() * 40), vy: -Math.random() * 40, life: 0.2, max: 0.2, size: 0.6, color: '#ffd36b', kind: 1, g: 200, drag: 1 }));
+          break;
+        }
+        case 'wallslide':
+          this.setSquash(1 - 0.12 * sq, 1 + 0.08 * sq);
+          break;
         case 'slide':
           this.setSquash(1 + 0.25 * sq, 1 - 0.15 * sq);
           break;
@@ -140,6 +150,9 @@ export class Renderer {
         this.particles.spawn({ x: x - p.facing * 2, y, vx: -p.vx * 0.15, vy: -4 - Math.random() * 6, life: 0.3, max: 0.3, size: 0.8 + Math.random() * 0.6, grow: 2, color: '#7d8691' });
       }
     }
+    // poussière qui s'arrache du mur pendant la glissade
+    if (p.wallSlide && p.mode !== MODE.DEAD && Math.random() < 0.4 * this.particles.mult)
+      this.particles.spawn({ x: x + p.wallSlide * 4, y: y - 9 + Math.random() * 4, vx: -p.wallSlide * (5 + Math.random() * 10), vy: -10 - Math.random() * 10, life: 0.3, max: 0.3, size: 0.6 + Math.random() * 0.5, grow: 2, color: '#8d96a1', drag: 3 });
     this.particles.update(dt);
 
     // caméra
@@ -174,7 +187,7 @@ export class Renderer {
       this.scarf.update(dt, x - p.facing * 1, y - h + 2, p.vx, p.vy);
       this.scarf.draw(ctx, COL.scarf, 0.35);
       if (this.respawnT > 0) { this.respawnT -= dt; ctx.globalAlpha = 1 - this.respawnT * 3; }
-      this.figure(x, y, this.sx, this.sy, p.duck, p.facing, this.phase, grounded, COL.body, COL.limb, COL.head, false, p.vx, p.vy);
+      this.figure(x, y, this.sx, this.sy, p.duck, p.facing, this.phase, grounded, COL.body, COL.limb, COL.head, false, p.vx, p.vy, p.wallSlide !== 0);
       ctx.globalAlpha = 1;
     }
     this.particles.draw(ctx);
@@ -288,7 +301,7 @@ export class Renderer {
 
   /** Personnage stylisé, pieds en (fx, fy). */
   private figure(fx: number, fy: number, sx: number, sy: number, duck: boolean, face: number, phase: number,
-    grounded: boolean, bodyCol: string, limbCol: string, headCol: string, flat: boolean, vx = 0, vy = 0) {
+    grounded: boolean, bodyCol: string, limbCol: string, headCol: string, flat: boolean, vx = 0, vy = 0, wall = false) {
     const ctx = this.ctx;
     ctx.save();
     ctx.translate(fx, fy);
@@ -317,6 +330,22 @@ export class Renderer {
         ctx.beginPath(); ctx.arc(4, -28, 8, 0, Math.PI * 2); ctx.fill();
         if (!flat) { ctx.fillStyle = COL.visor; ctx.fillRect(6, -31, 7, 4); }
       }
+    } else if (wall) {
+      // contre un mur (le mur est devant, en +x) : main et pied posés dessus
+      const hipY = -24, shY = -42;
+      ctx.strokeStyle = limbCol; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(0, hipY); ctx.lineTo(-3, -12); ctx.lineTo(2, 0); ctx.stroke();
+      ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(2, shY + 2); ctx.lineTo(-4, shY + 12); ctx.lineTo(-2, shY + 20); ctx.stroke();
+      ctx.strokeStyle = bodyCol; ctx.lineWidth = 15;
+      ctx.beginPath(); ctx.moveTo(0, hipY); ctx.lineTo(3, shY); ctx.stroke();
+      ctx.strokeStyle = limbCol; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(0, hipY); ctx.lineTo(10, -16); ctx.lineTo(18, -10); ctx.stroke();
+      ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(4, shY + 2); ctx.lineTo(12, shY - 4); ctx.lineTo(19, shY - 9); ctx.stroke();
+      ctx.fillStyle = headCol;
+      ctx.beginPath(); ctx.arc(3, -50, 9, 0, Math.PI * 2); ctx.fill();
+      if (!flat) { ctx.fillStyle = COL.visor; ctx.fillRect(5, -53, 8, 4); }
     } else {
       const hipY = -24, shY = -42;
       let a1: number, a2: number, k1 = 0.3, k2 = 0.3;

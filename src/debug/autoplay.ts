@@ -14,32 +14,38 @@ function clone(w: World): World {
 }
 
 function progress(w: World) {
-  return w.room * 100000 + w.p.x - w.p.y * 0.01;
+  const [bx, by] = w.level.rooms[w.room].bot;
+  return w.room * 100000 + bx * w.p.x + by * w.p.y;
 }
 
 const rep = (b: number, n: number) => Array<number>(n).fill(b);
+/** Direction horizontale tenue à la fin d'une action (on la garde en attendant la suivante). */
+const dirOf = (seq: number[]) => (seq[seq.length - 1] & (L | R)) || R;
 
 const FIRST: number[][] = [
   [R],
   ...[1, 3, 6, 9, 12, 16].map((h) => rep(R | J, h)),
   rep(J, 3), rep(J, 12),
   rep(R | D, 8), rep(R | D, 24),
-  rep(0, 4), rep(L, 6),
+  rep(0, 4), rep(L, 6), rep(L, 16),
+  ...[3, 9, 16].map((h) => rep(L | J, h)),
 ];
-const SECOND: number[][] = [[], rep(R | J, 3), rep(R | J, 16), rep(R | D, 30)];
+const SECOND: number[][] = [[], rep(R | J, 3), rep(R | J, 16), rep(L | J, 16), rep(R | D, 30)];
 const DELAYS = [0, 8, 16, 24];
 const HORIZON = 50;
 
 function rollout(w: World, seq: number[]): number {
   const s = clone(w);
-  const deaths = s.deaths;
+  const deaths = s.deaths, fill = dirOf(seq);
+  let best = -Infinity; // meilleur point atteint en chemin (dans une cheminée, la hauteur gagnée compte)
   for (let i = 0; i < HORIZON; i++) {
-    const b = i < seq.length ? seq[i] : R | (s.p.duck && s.p.mode === MODE.GROUND ? D : 0);
+    const b = i < seq.length ? seq[i] : fill | (s.p.duck && s.p.mode === MODE.GROUND ? D : 0);
     step(s, b);
     if (s.deaths > deaths) return -1e9 + i;
     if (s.finished) return 1e9 - i;
+    best = Math.max(best, progress(s));
   }
-  return progress(s);
+  return best;
 }
 
 function evaluate(w: World, first: number[]): number {
@@ -47,7 +53,7 @@ function evaluate(w: World, first: number[]): number {
   for (const d of DELAYS)
     for (const second of SECOND) {
       if (second.length === 0 && d > 0) continue;
-      const sc = rollout(w, [...first, ...rep(R, d), ...second]);
+      const sc = rollout(w, [...first, ...rep(dirOf(first), d), ...second]);
       if (sc > best) best = sc;
     }
   return best;

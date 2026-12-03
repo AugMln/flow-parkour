@@ -10,7 +10,7 @@ import { Renderer, type GhostView } from './render/renderer';
 import { DT } from './sim/constants';
 import { buildLevel } from './sim/level';
 import { hashWorld } from './sim/hash';
-import { MODE } from './sim/player';
+import { MODE, collideAt } from './sim/player';
 import { createWorld, speedOf, step, type World } from './sim/world';
 
 const level = buildLevel(testLevel());
@@ -38,7 +38,9 @@ let ghost: { w: World; rec: Rec; i: number; px: number; py: number } | null = nu
 let ghostOn = true;
 let timeScale = 1;
 // position affichée = pixel entier + reste sous-pixel (mouvement fluide, collisions inchangées)
-const ex = (q: { x: number; rx: number }) => q.x + q.rx, ey = (q: { y: number; ry: number }) => q.y + q.ry;
+// (sauf si le reste pousse dans un mur : on resterait à trembler d'un demi-pixel contre lui)
+const ex = (q: World['p']) => q.rx !== 0 && collideAt(world, q.x + Math.sign(q.rx), q.y, q.duck) ? q.x : q.x + q.rx;
+const ey = (q: World['p']) => q.y + q.ry;
 let prevX = ex(world.p), prevY = ey(world.p);
 let started = false;
 let halted = false; // monde figé après la fin d'un replay
@@ -71,6 +73,7 @@ function restart() {
   world = createWorld(level, sim);
   rec = newRecording();
   recording = true;
+  input.autoDir = 1;
   const best = bestFor();
   ghost = ghostOn && best ? { w: createWorld(level, best.params), rec: best, i: 0, px: level.rooms[0].spawns[0].x, py: level.rooms[0].spawns[0].y } : null;
   prevX = ex(world.p); prevY = ey(world.p);
@@ -241,7 +244,8 @@ function frame(now: number) {
       if (rec.inputs.length === 1) rec.device = input.device;
     }
     for (const ev of world.events) {
-      if (ev.type === 'respawn') { prevX = ex(p); prevY = ey(p); }
+      if (ev.type === 'respawn') { prevX = ex(p); prevY = ey(p); input.autoDir = 1; }
+      if (ev.type === 'walljump') input.autoDir = ev.v;
       if (ev.type === 'finish' && mode === 'play' && recording) onFinish();
       if (ev.type === 'room') onRoom(ev.v);
       if (view.vibration && navigator.vibrate && input.device === 'tactile') {
@@ -270,10 +274,10 @@ function frame(now: number) {
   renderer.draw(world, ix, iy, realDt, gv, input.device === 'tactile' ? input.touchUi() : null);
 
   const sp = speedOf(p);
-  audio.update(sp, p.mode === MODE.GROUND, p.duck && Math.abs(p.vx) > world.params.slideMinSpeed, p.mode !== MODE.DEAD, Math.abs(p.vx) * realDt, realDt);
+  audio.update(sp, p.mode === MODE.GROUND || p.wallSlide !== 0, (p.duck && Math.abs(p.vx) > world.params.slideMinSpeed) || p.wallSlide !== 0, p.mode !== MODE.DEAD, Math.abs(p.vx) * realDt, realDt);
   updateHud();
   if (panel.visible && (world.frame & 7) === 0) {
-    const st = p.mode === MODE.DEAD ? 'mort' : p.mode === MODE.AIR ? 'air' : p.duck ? (Math.abs(p.vx) > world.params.slideMinSpeed ? 'glissade' : 'accroupi') : 'sol';
+    const st = p.mode === MODE.DEAD ? 'mort' : p.wallSlide ? 'mur' : p.mode === MODE.AIR ? 'air' : p.duck ? (Math.abs(p.vx) > world.params.slideMinSpeed ? 'glissade' : 'accroupi') : 'sol';
     const fps = Math.round(frameTimes.length / frameTimes.reduce((a, b) => a + b, 0));
     panel.setInfo(`${st} · vx ${Math.round(p.vx)} vy ${Math.round(p.vy)} · ${fps} fps`);
   }

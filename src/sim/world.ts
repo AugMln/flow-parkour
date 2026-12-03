@@ -6,7 +6,7 @@ import { MODE, heightOf, onGround, updatePlayer } from './player';
 import { PW } from './constants';
 
 export type SimEventType =
-  | 'jump' | 'slidejump' | 'land' | 'slide' | 'bump' | 'bonk' | 'corner' | 'death' | 'respawn' | 'room' | 'finish';
+  | 'jump' | 'slidejump' | 'walljump' | 'wallslide' | 'land' | 'slide' | 'bump' | 'bonk' | 'corner' | 'death' | 'respawn' | 'room' | 'finish';
 
 export interface SimEvent { type: SimEventType; x: number; y: number; v: number }
 
@@ -19,6 +19,8 @@ export interface Player {
   facing: number;
   coyote: number; jumpBuffer: number;
   jumpHold: number;
+  forceDir: number; forceTimer: number; // direction imposée après un rebond mural
+  wallSlide: number; // -1 / 1 : glisse contre un mur à gauche / droite, 0 sinon
   maxFallCur: number;
   deathTimer: number;
   airFrames: number; groundFrames: number;
@@ -46,7 +48,7 @@ export function createWorld(level: Level, params: SimParams): World {
     level, params: { ...params },
     p: {
       x: s.x, y: s.y, rx: 0, ry: 0, vx: 0, vy: 0, mode: MODE.GROUND, duck: false, facing: 1,
-      coyote: 0, jumpBuffer: 0, jumpHold: 0, maxFallCur: params.maxFall,
+      coyote: 0, jumpBuffer: 0, jumpHold: 0, forceDir: 0, forceTimer: 0, wallSlide: 0, maxFallCur: params.maxFall,
       deathTimer: 0, airFrames: 0, groundFrames: 0, prevButtons: 0,
     },
     frame: 0, time: 0, timerRunning: false, finished: false, room: 0, spawn: { ...s }, splits: [], deaths: 0,
@@ -132,7 +134,7 @@ function respawn(w: World) {
   p.x = w.spawn.x; p.y = w.spawn.y;
   p.rx = 0; p.ry = 0; p.vx = 0; p.vy = 0;
   p.mode = MODE.GROUND; p.duck = false;
-  p.coyote = 0; p.jumpBuffer = 0; p.jumpHold = 0; p.maxFallCur = w.params.maxFall;
+  p.coyote = 0; p.jumpBuffer = 0; p.jumpHold = 0; p.forceTimer = 0; p.wallSlide = 0; p.maxFallCur = w.params.maxFall;
   emit(w, 'respawn');
 }
 

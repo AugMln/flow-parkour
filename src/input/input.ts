@@ -25,6 +25,8 @@ export interface TouchUi { stick: { x0: number; y0: number; x: number; y: number
 
 export class Input {
   device: Device = 'clavier';
+  /** Sens de la course automatique (tactile, schéma 1) : s'inverse après un rebond mural. */
+  autoDir = 1;
   private held = 0;
   private latched = 0;
   private padHeld = 0;
@@ -166,7 +168,7 @@ export class Input {
     let b = this.held | this.latched | this.padHeld | this.touchHeld | this.touchLatched;
     this.latched = 0;
     this.touchLatched = 0;
-    if (this.device === 'tactile' && this.view.touchScheme === 1) b |= BTN.RIGHT; // course automatique
+    if (this.device === 'tactile' && this.view.touchScheme === 1 && !(b & (BTN.LEFT | BTN.RIGHT))) b |= this.autoDir > 0 ? BTN.RIGHT : BTN.LEFT; // course automatique
     return b;
   }
 }

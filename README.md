@@ -2,7 +2,7 @@
 
 Phase 1 : sensations de mouvement d'abord, sur un niveau gris. Construit par couches validées une à une :
 1. course, saut, glissade — v0.2, logique « plateforme de précision » (la v0.1 à pentes et inertie a été écartée)
-2. murs
+2. murs (glisser contre un mur, rebond mural) — v0.3
 3. dash aérien
 4. grappin
 
@@ -23,4 +23,4 @@ npm run build      # build statique dans dist/
 - `src/input/` : clavier, manette, gestes tactiles → un entier de bits par image.
 - `src/render/`, `src/audio/` : rendu Canvas 2D et son procédural, purement présentatifs.
 - `src/debug/` : panneau de réglage (F1), enregistrement des tentatives.
-- `src/levels/` : niveaux (courbes en arithmétique pure).
+- `src/levels/` : niveaux en tuiles, découpés en salles.
