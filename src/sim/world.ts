@@ -18,7 +18,7 @@ export interface Player {
   duck: boolean;
   facing: number;
   coyote: number; jumpBuffer: number;
-  varJumpTimer: number; varJumpSpeed: number;
+  jumpHold: number;
   maxFallCur: number;
   deathTimer: number;
   airFrames: number; groundFrames: number;
@@ -46,7 +46,7 @@ export function createWorld(level: Level, params: SimParams): World {
     level, params: { ...params },
     p: {
       x: s.x, y: s.y, rx: 0, ry: 0, vx: 0, vy: 0, mode: MODE.GROUND, duck: false, facing: 1,
-      coyote: 0, jumpBuffer: 0, varJumpTimer: 0, varJumpSpeed: 0, maxFallCur: params.maxFall,
+      coyote: 0, jumpBuffer: 0, jumpHold: 0, maxFallCur: params.maxFall,
       deathTimer: 0, airFrames: 0, groundFrames: 0, prevButtons: 0,
     },
     frame: 0, time: 0, timerRunning: false, finished: false, room: 0, spawn: { ...s }, splits: [], deaths: 0,
@@ -132,7 +132,7 @@ function respawn(w: World) {
   p.x = w.spawn.x; p.y = w.spawn.y;
   p.rx = 0; p.ry = 0; p.vx = 0; p.vy = 0;
   p.mode = MODE.GROUND; p.duck = false;
-  p.coyote = 0; p.jumpBuffer = 0; p.varJumpTimer = 0; p.maxFallCur = w.params.maxFall;
+  p.coyote = 0; p.jumpBuffer = 0; p.jumpHold = 0; p.maxFallCur = w.params.maxFall;
   emit(w, 'respawn');
 }
 

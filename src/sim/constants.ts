@@ -20,9 +20,10 @@ export const SIM_PARAM_DEFS = {
   airMult: { v: 0.65, min: 0.1, max: 1, step: 0.01, group: 'Course', label: 'Contrôle en l\'air (× sol)' },
 
   // --- Saut
-  jumpSpeed: { v: 105, min: 40, max: 250, step: 1, group: 'Saut', label: 'Impulsion de saut' },
+  jumpSpeed: { v: 150, min: 40, max: 300, step: 1, group: 'Saut', label: 'Impulsion de saut' },
   jumpHBoost: { v: 40, min: 0, max: 120, step: 1, group: 'Saut', label: 'Élan horizontal du saut' },
-  varJumpFrames: { v: 12, min: 0, max: 30, step: 1, group: 'Saut', label: 'Maintien du saut (images)' },
+  holdGravity: { v: 500, min: 100, max: 2000, step: 10, group: 'Saut', label: 'Gravité en montée (saut maintenu)' },
+  jumpCut: { v: 0.5, min: 0, max: 1, step: 0.01, group: 'Saut', label: 'Vitesse gardée au relâcher (×)' },
   gravity: { v: 900, min: 200, max: 3000, step: 10, group: 'Saut', label: 'Gravité' },
   halfGravThreshold: { v: 40, min: 0, max: 150, step: 1, group: 'Saut', label: 'Sommet adouci (px/s)' },
   maxFall: { v: 160, min: 60, max: 400, step: 1, group: 'Saut', label: 'Chute max' },

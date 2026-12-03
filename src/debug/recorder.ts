@@ -13,7 +13,7 @@ export interface Recording {
   tampered: boolean; // constantes modifiées pendant la tentative
 }
 
-const bestKey = (device: Device) => `flowparkour.best.${device === 'tactile' ? 'tactile' : 'clavier'}`;
+const bestKey = (device: Device) => `flowparkour.best.v3.${device === 'tactile' ? 'tactile' : 'clavier'}`;
 
 export function saveBest(r: Recording) {
   const bytes = new Uint8Array(r.inputs);

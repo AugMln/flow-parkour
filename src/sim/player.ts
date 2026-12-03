@@ -54,17 +54,17 @@ export function updatePlayer(w: World, dir: number, down: boolean, jumpHeld: boo
   }
   if (dir !== 0 && !(p.duck && grounded && Math.abs(p.vx) > P.slideMinSpeed)) p.facing = dir;
 
-  // --- vertical : saut variable puis gravité
-  if (p.varJumpTimer > 0) {
-    if (jumpHeld) p.vy = Math.min(p.vy, p.varJumpSpeed);
-    else p.varJumpTimer = 0;
-    if (p.varJumpTimer > 0) p.varJumpTimer--;
+  // --- vertical : saut variable (gravité réduite tant qu'on maintient en montée, vitesse coupée au relâcher)
+  if (p.jumpHold) {
+    if (p.vy >= 0) p.jumpHold = 0;
+    else if (!jumpHeld) { p.jumpHold = 0; p.vy *= P.jumpCut; }
   }
   if (down && p.vy >= P.maxFall) p.maxFallCur = approach(p.maxFallCur, P.fastMaxFall, P.fastMaxAccel * DT);
   else p.maxFallCur = approach(p.maxFallCur, P.maxFall, P.fastMaxAccel * DT);
   if (!grounded) {
-    const mult = Math.abs(p.vy) < P.halfGravThreshold && jumpHeld ? 0.5 : 1;
-    p.vy = approach(p.vy, p.maxFallCur, P.gravity * mult * DT);
+    let g = p.jumpHold ? P.holdGravity : P.gravity;
+    if (Math.abs(p.vy) < P.halfGravThreshold && jumpHeld) g *= 0.5; // sommet adouci
+    p.vy = approach(p.vy, p.maxFallCur, g * DT);
   }
 
   // --- saut (immédiat, mémorisé ou coyote)
@@ -79,8 +79,7 @@ export function updatePlayer(w: World, dir: number, down: boolean, jumpHeld: boo
       p.vx += P.jumpHBoost * dir;
       p.vy = -P.jumpSpeed;
     }
-    p.varJumpTimer = P.varJumpFrames;
-    p.varJumpSpeed = p.vy;
+    p.jumpHold = 1;
     if (!collideAt(w, p.x, p.y, false)) p.duck = false;
     emit(w, slideJump ? 'slidejump' : 'jump', Math.abs(p.vx));
   }
@@ -133,7 +132,7 @@ function moveY(w: World, amount: number) {
       if (fixed) continue;
       if (p.vy < -20) emit(w, 'bonk', -p.vy);
       p.vy = 0;
-      p.varJumpTimer = 0;
+      p.jumpHold = 0;
     } else {
       emit(w, 'land', p.vy);
       p.vy = 0;

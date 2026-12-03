@@ -4,7 +4,7 @@ import GUI from 'lil-gui';
 import { SIM_PARAM_DEFS, defaultSimParams, type ParamDef, type SimParams } from '../sim/constants';
 import { VIEW_PARAM_DEFS, defaultViewParams, type ViewParams } from '../render/presentation';
 
-const SIM_KEY = 'flowparkour.sim.v1';
+const SIM_KEY = 'flowparkour.sim.v2';
 const VIEW_KEY = 'flowparkour.view.v1';
 
 function load<T extends Record<string, number>>(key: string, defaults: T): T {

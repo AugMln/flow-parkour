@@ -8,7 +8,7 @@ export function hashWorld(w: World): string {
   const p = w.p;
   const nums = [
     p.x, p.y, p.rx, p.ry, p.vx, p.vy, p.mode, p.duck ? 1 : 0, p.facing, p.coyote, p.jumpBuffer,
-    p.varJumpTimer, p.varJumpSpeed, p.maxFallCur, p.deathTimer,
+    p.jumpHold, p.maxFallCur, p.deathTimer,
     w.frame, w.time, w.room, w.deaths, w.finished ? 1 : 0, w.spawn.x, w.spawn.y,
   ];
   let h = 0x811c9dc5;

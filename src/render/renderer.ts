@@ -71,7 +71,7 @@ export class Renderer {
     for (const ev of events) {
       switch (ev.type) {
         case 'jump': case 'slidejump':
-          this.setSquash(1 - 0.35 * sq, 1 + 0.4 * sq);
+          this.setSquash(1 - 0.22 * sq, 1 + 0.28 * sq);
           P.burst(5, (i) => ({ x: ev.x + (i - 2) * 1.5, y: ev.y, vx: (i - 2) * 12 - p.vx * 0.1, vy: -Math.random() * 10, life: 0.3, max: 0.3, size: 1 + Math.random(), grow: 2, color: '#8d96a1', drag: 4 }));
           if (ev.type === 'slidejump') P.burst(6, () => ({ x: ev.x, y: ev.y, vx: -p.facing * (20 + Math.random() * 40), vy: -Math.random() * 30, life: 0.25, max: 0.25, size: 0.6, color: '#ffd36b', kind: 1, g: 200, drag: 1 }));
           break;
@@ -124,7 +124,7 @@ export class Renderer {
     const room = L.rooms[w.room];
 
     // ressorts du squash & stretch
-    const k = 600, c = 20;
+    const k = 500, c = 40; // ressort sans rebond (amortissement ≈ 0,9)
     this.svx += (-(this.sx - 1) * k - this.svx * c) * dt; this.sx += this.svx * dt;
     this.svy += (-(this.sy - 1) * k - this.svy * c) * dt; this.sy += this.svy * dt;
     if (grounded) this.phase += (Math.abs(p.vx) * dt) / 4.5; // une foulée ≈ 28 px
@@ -324,8 +324,12 @@ export class Renderer {
         const amp = Math.min(1, Math.abs(vx) / 80) * 0.85;
         a1 = Math.sin(phase) * amp; a2 = -a1;
         k1 = 0.2 + Math.max(0, -Math.cos(phase)) * 0.9 * amp; k2 = 0.2 + Math.max(0, Math.cos(phase)) * 0.9 * amp;
-      } else if (vy < 0) { a1 = 0.7; a2 = -0.25; k1 = 1.3; k2 = 0.5; }
-      else { a1 = 0.35; a2 = -0.45; k1 = 0.6; k2 = 0.2; }
+      } else {
+        // pose aérienne fondue en continu de la montée (vy < 0) à la chute (vy > 0)
+        const t = Math.min(1, Math.max(0, (vy + 80) / 160));
+        const mix = (a: number, b: number) => a + (b - a) * t;
+        a1 = mix(0.7, 0.35); a2 = mix(-0.25, -0.45); k1 = mix(1.3, 0.6); k2 = mix(0.5, 0.2);
+      }
       const leg = (a: number, kb: number) => {
         const kx = Math.sin(a) * 12, ky = hipY + Math.cos(a) * 12;
         const b = a - kb;

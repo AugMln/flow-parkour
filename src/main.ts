@@ -37,7 +37,9 @@ let replayRec: Rec | null = null;
 let ghost: { w: World; rec: Rec; i: number; px: number; py: number } | null = null;
 let ghostOn = true;
 let timeScale = 1;
-let prevX = world.p.x, prevY = world.p.y;
+// position affichée = pixel entier + reste sous-pixel (mouvement fluide, collisions inchangées)
+const ex = (q: { x: number; rx: number }) => q.x + q.rx, ey = (q: { y: number; ry: number }) => q.y + q.ry;
+let prevX = ex(world.p), prevY = ey(world.p);
 let started = false;
 let halted = false; // monde figé après la fin d'un replay
 let policy: ((w: World) => number) | null = null; // pilote automatique (tests)
@@ -71,7 +73,7 @@ function restart() {
   recording = true;
   const best = bestFor();
   ghost = ghostOn && best ? { w: createWorld(level, best.params), rec: best, i: 0, px: level.rooms[0].spawns[0].x, py: level.rooms[0].spawns[0].y } : null;
-  prevX = world.p.x; prevY = world.p.y;
+  prevX = ex(world.p); prevY = ey(world.p);
   renderer.snapTo(world);
   elSplit.textContent = '';
   hideMsg();
@@ -89,7 +91,7 @@ function startReplay() {
   rec = newRecording();
   recording = false;
   ghost = null;
-  prevX = world.p.x; prevY = world.p.y;
+  prevX = ex(world.p); prevY = ey(world.p);
   renderer.snapTo(world);
   showMsg('▶ REVOIR', 1200);
 }
@@ -224,7 +226,7 @@ function frame(now: number) {
   let steps = 0;
   const p = world.p;
   while (acc >= DT && steps < 6) {
-    prevX = p.x; prevY = p.y;
+    prevX = ex(p); prevY = ey(p);
     let b: number;
     if (mode === 'replay') {
       if (replayIdx >= replayRec!.inputs.length) { endReplay(); acc = 0; break; }
@@ -239,7 +241,7 @@ function frame(now: number) {
       if (rec.inputs.length === 1) rec.device = input.device;
     }
     for (const ev of world.events) {
-      if (ev.type === 'respawn') { prevX = p.x; prevY = p.y; }
+      if (ev.type === 'respawn') { prevX = ex(p); prevY = ey(p); }
       if (ev.type === 'finish' && mode === 'play' && recording) onFinish();
       if (ev.type === 'room') onRoom(ev.v);
       if (view.vibration && navigator.vibrate && input.device === 'tactile') {
@@ -250,7 +252,7 @@ function frame(now: number) {
     renderer.onEvents(world.events, world);
     audio.onEvents(world.events);
     if (ghost) {
-      ghost.px = ghost.w.p.x; ghost.py = ghost.w.p.y;
+      ghost.px = ex(ghost.w.p); ghost.py = ey(ghost.w.p);
       if (ghost.i < ghost.rec.inputs.length) step(ghost.w, ghost.rec.inputs[ghost.i++]);
     }
     acc -= DT;
@@ -259,11 +261,11 @@ function frame(now: number) {
   if (steps === 6) acc = 0;
 
   const alpha = Math.min(1, acc / DT);
-  const ix = prevX + (p.x - prevX) * alpha, iy = prevY + (p.y - prevY) * alpha;
+  const ix = prevX + (ex(p) - prevX) * alpha, iy = prevY + (ey(p) - prevY) * alpha;
   let gv: GhostView | null = null;
   if (ghost) {
     const g = ghost.w.p;
-    gv = { x: ghost.px + (g.x - ghost.px) * alpha, y: ghost.py + (g.y - ghost.py) * alpha, duck: g.duck, facing: g.facing, visible: g.mode !== MODE.DEAD };
+    gv = { x: ghost.px + (ex(g) - ghost.px) * alpha, y: ghost.py + (ey(g) - ghost.py) * alpha, duck: g.duck, facing: g.facing, visible: g.mode !== MODE.DEAD };
   }
   renderer.draw(world, ix, iy, realDt, gv, input.device === 'tactile' ? input.touchUi() : null);
 
