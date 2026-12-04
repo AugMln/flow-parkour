@@ -6,7 +6,7 @@ import { MODE, heightOf, onGround, updatePlayer } from './player';
 import { PW } from './constants';
 
 export type SimEventType =
-  | 'jump' | 'slidejump' | 'walljump' | 'wallslide' | 'land' | 'slide' | 'bump' | 'bonk' | 'corner' | 'death' | 'respawn' | 'room' | 'finish';
+  | 'jump' | 'slidejump' | 'walljump' | 'wallslide' | 'dash' | 'superjump' | 'superwalljump' | 'refill' | 'land' | 'slide' | 'bump' | 'bonk' | 'corner' | 'death' | 'respawn' | 'room' | 'finish';
 
 export interface SimEvent { type: SimEventType; x: number; y: number; v: number }
 
@@ -21,6 +21,11 @@ export interface Player {
   jumpHold: number;
   forceDir: number; forceTimer: number; // direction imposée après un rebond mural
   wallSlide: number; // -1 / 1 : glisse contre un mur à gauche / droite, 0 sinon
+  dashes: number; // dashs disponibles (0 ou 1)
+  dashBuffer: number;
+  dashPending: number; // 1 = dash déclenché, direction lue à la fin de l'arrêt sur image
+  dashTimer: number; dashCooldown: number;
+  dashDX: number; dashDY: number; // direction du dash en cours (-1, 0, 1)
   maxFallCur: number;
   deathTimer: number;
   airFrames: number; groundFrames: number;
@@ -36,6 +41,7 @@ export interface World {
   timerRunning: boolean;
   finished: boolean;
   room: number;
+  freeze: number; // arrêt sur image (images restantes) : rien ne bouge, le chrono tourne
   spawn: { x: number; y: number };
   splits: number[]; // temps à l'entrée de chaque salle
   deaths: number;
@@ -48,10 +54,10 @@ export function createWorld(level: Level, params: SimParams): World {
     level, params: { ...params },
     p: {
       x: s.x, y: s.y, rx: 0, ry: 0, vx: 0, vy: 0, mode: MODE.GROUND, duck: false, facing: 1,
-      coyote: 0, jumpBuffer: 0, jumpHold: 0, forceDir: 0, forceTimer: 0, wallSlide: 0, maxFallCur: params.maxFall,
+      coyote: 0, jumpBuffer: 0, jumpHold: 0, forceDir: 0, forceTimer: 0, wallSlide: 0, dashes: 1, dashBuffer: 0, dashPending: 0, dashTimer: 0, dashCooldown: 0, dashDX: 0, dashDY: 0, maxFallCur: params.maxFall,
       deathTimer: 0, airFrames: 0, groundFrames: 0, prevButtons: 0,
     },
-    frame: 0, time: 0, timerRunning: false, finished: false, room: 0, spawn: { ...s }, splits: [], deaths: 0,
+    frame: 0, time: 0, timerRunning: false, finished: false, room: 0, freeze: 0, spawn: { ...s }, splits: [], deaths: 0,
     events: [],
   };
 }
@@ -69,17 +75,22 @@ export function step(w: World, buttons: number): void {
   if (!w.timerRunning && !w.finished && buttons !== 0) w.timerRunning = true;
   if (w.timerRunning && !w.finished) w.time++;
   if (pressed & BTN.JUMP) p.jumpBuffer = P.bufferFrames + 1;
+  if (pressed & BTN.DASH) p.dashBuffer = P.bufferFrames + 1;
+  if (w.freeze > 0) { w.freeze--; return; } // les appuis pendant l'arrêt sont mémorisés
 
   if (p.mode === MODE.DEAD) {
     if (--p.deathTimer <= 0) respawn(w);
     if (p.jumpBuffer > 0) p.jumpBuffer--;
+    if (p.dashBuffer > 0) p.dashBuffer--;
     return;
   }
 
   const dir = (buttons & BTN.RIGHT ? 1 : 0) - (buttons & BTN.LEFT ? 1 : 0);
   const down = (buttons & (BTN.DOWN | BTN.SLIDE)) !== 0;
-  updatePlayer(w, dir, down, (buttons & BTN.JUMP) !== 0);
+  const vdir = (buttons & BTN.DOWN ? 1 : 0) - (buttons & BTN.UP ? 1 : 0);
+  updatePlayer(w, dir, vdir, down, (buttons & BTN.JUMP) !== 0);
   if (p.jumpBuffer > 0) p.jumpBuffer--;
+  if (p.dashBuffer > 0) p.dashBuffer--;
 
   const g = onGround(w);
   p.mode = g ? MODE.GROUND : MODE.AIR;
@@ -134,7 +145,7 @@ function respawn(w: World) {
   p.x = w.spawn.x; p.y = w.spawn.y;
   p.rx = 0; p.ry = 0; p.vx = 0; p.vy = 0;
   p.mode = MODE.GROUND; p.duck = false;
-  p.coyote = 0; p.jumpBuffer = 0; p.jumpHold = 0; p.forceTimer = 0; p.wallSlide = 0; p.maxFallCur = w.params.maxFall;
+  p.coyote = 0; p.jumpBuffer = 0; p.jumpHold = 0; p.forceTimer = 0; p.wallSlide = 0; p.dashes = 1; p.dashBuffer = 0; p.dashPending = 0; p.dashTimer = 0; p.dashCooldown = 0; w.freeze = 0; p.maxFallCur = w.params.maxFall;
   emit(w, 'respawn');
 }
 

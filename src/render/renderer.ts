@@ -1,6 +1,6 @@
 // Rendu Canvas 2D : salles en tuiles grises, personnage stylisé (squash & stretch, écharpe),
 // particules, contrôles tactiles. Lit l'état de la simulation, ne le modifie jamais.
-import type { TouchUi } from '../input/input';
+import { PAD_DASH, PAD_JUMP, type TouchUi } from '../input/input';
 import { DUCK_H, PH, TILE } from '../sim/constants';
 import { T, tileAt, type Level } from '../sim/level';
 import { MODE } from '../sim/player';
@@ -13,7 +13,7 @@ const COL = {
   skyTop: '#161a21', skyBot: '#262c36', far: '#1d2229', mid: '#222831',
   tile: '#3d444f', tileTop: '#a7b2bf', tileEdge: '#2c323b', outside: '#0f1216',
   spike: '#ff4d5e',
-  body: '#ff7a3d', limb: '#d9572a', head: '#ffe3cf', visor: '#1b1f27', scarf: '#3fe0d0',
+  body: '#ff7a3d', limb: '#d9572a', head: '#ffe3cf', visor: '#1b1f27', scarf: '#3fe0d0', scarfEmpty: '#5d6f96',
 };
 
 const hash = (i: number) => {
@@ -39,6 +39,9 @@ export class Renderer {
   private flash = 0;
   private finishFlash = 0;
   private respawnT = 0;
+  private refillT = 0;
+  private trail: { x: number; y: number; duck: boolean; facing: number; life: number }[] = [];
+  private trailAcc = 0;
 
   constructor(public canvas: HTMLCanvasElement, private view: ViewParams) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
@@ -90,6 +93,24 @@ export class Renderer {
         }
         case 'wallslide':
           this.setSquash(1 - 0.12 * sq, 1 + 0.08 * sq);
+          break;
+        case 'dash': {
+          const dx = Math.floor(ev.v / 3) - 1, dy = (ev.v % 3) - 1;
+          this.cam.addTrauma(0.12);
+          this.setSquash(dx !== 0 && dy === 0 ? 1.3 : 0.8, dx !== 0 && dy === 0 ? 0.8 : 1.25);
+          P.burst(10, (i) => {
+            const a = (i / 10) * Math.PI * 2, sp = 40 + Math.random() * 30;
+            return { x: ev.x, y: ev.y - 6, vx: Math.cos(a) * sp - dx * 30, vy: Math.sin(a) * sp - dy * 30, life: 0.25, max: 0.25, size: 1.2, color: '#e8f6ff', drag: 6 };
+          });
+          break;
+        }
+        case 'superjump': case 'superwalljump':
+          this.cam.addTrauma(0.25);
+          this.setSquash(1.35, 0.75);
+          P.burst(14, () => ({ x: ev.x, y: ev.y - 2, vx: -p.vx * (0.2 + Math.random() * 0.4), vy: -Math.random() * 50, life: 0.35, max: 0.35, size: 0.7, color: Math.random() < 0.5 ? '#ffd36b' : '#3fe0d0', kind: 1, g: 200, drag: 1 }));
+          break;
+        case 'refill':
+          this.refillT = 0.2;
           break;
         case 'slide':
           this.setSquash(1 + 0.25 * sq, 1 - 0.15 * sq);
@@ -155,6 +176,16 @@ export class Renderer {
       this.particles.spawn({ x: x + p.wallSlide * 4, y: y - 9 + Math.random() * 4, vx: -p.wallSlide * (5 + Math.random() * 10), vy: -10 - Math.random() * 10, life: 0.3, max: 0.3, size: 0.6 + Math.random() * 0.5, grow: 2, color: '#8d96a1', drag: 3 });
     this.particles.update(dt);
 
+    // images rémanentes pendant le dash
+    this.trailAcc += dt;
+    if (p.dashTimer > 0 && p.mode !== MODE.DEAD && this.trailAcc > 0.025) {
+      this.trailAcc = 0;
+      this.trail.push({ x, y, duck: p.duck, facing: p.facing, life: 0.22 });
+    }
+    for (const t of this.trail) t.life -= dt;
+    this.trail = this.trail.filter((t) => t.life > 0);
+    if (this.refillT > 0) this.refillT -= dt;
+
     // caméra
     const vw = this.viewW, vh = this.viewH;
     this.cam.update(dt, room, x, y - PH / 2, p.mode === MODE.DEAD ? 0 : p.vx, vw, vh);
@@ -181,11 +212,19 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
+    // traînée du dash
+    for (const t of this.trail) {
+      ctx.globalAlpha = (t.life / 0.22) * 0.45;
+      this.figure(t.x, t.y, 1, 1, t.duck, t.facing, 0, false, COL.scarf, COL.scarf, COL.scarf, true);
+    }
+    ctx.globalAlpha = 1;
+
     // personnage
     if (p.mode !== MODE.DEAD) {
       const h = p.duck ? DUCK_H : PH;
       this.scarf.update(dt, x - p.facing * 1, y - h + 2, p.vx, p.vy);
-      this.scarf.draw(ctx, COL.scarf, 0.35);
+      // couleur de l'écharpe = dash disponible ou non (éclair blanc à la recharge)
+      this.scarf.draw(ctx, this.refillT > 0 ? '#ffffff' : p.dashes > 0 ? COL.scarf : COL.scarfEmpty, 0.35);
       if (this.respawnT > 0) { this.respawnT -= dt; ctx.globalAlpha = 1 - this.respawnT * 3; }
       this.figure(x, y, this.sx, this.sy, p.duck, p.facing, this.phase, grounded, COL.body, COL.limb, COL.head, false, p.vx, p.vy, p.wallSlide !== 0);
       ctx.globalAlpha = 1;
@@ -291,12 +330,16 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.fillText('glisser : bouger', this.W * 0.18, this.H - 18 * d);
     }
-    ctx.fillStyle = t.jump ? 'rgba(255,122,61,0.35)' : 'rgba(232,238,245,0.12)';
-    ctx.beginPath(); ctx.arc(this.W - 70 * d, this.H - 70 * d, 44 * d, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(232,238,245,0.5)';
-    ctx.font = `600 ${13 * d}px system-ui`;
-    ctx.textAlign = 'center';
-    ctx.fillText('SAUT', this.W - 70 * d, this.H - 66 * d);
+    const btn = (b: { dx: number; dy: number; r: number }, on: boolean, col: string, label: string) => {
+      ctx.fillStyle = on ? col : 'rgba(232,238,245,0.12)';
+      ctx.beginPath(); ctx.arc(this.W - b.dx * d, this.H - b.dy * d, b.r * d, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(232,238,245,0.5)';
+      ctx.font = `600 ${13 * d}px system-ui`;
+      ctx.textAlign = 'center';
+      ctx.fillText(label, this.W - b.dx * d, this.H - b.dy * d + 4 * d);
+    };
+    btn(PAD_JUMP, t.jump, 'rgba(255,122,61,0.35)', 'SAUT');
+    btn(PAD_DASH, t.dash, 'rgba(63,224,208,0.35)', 'DASH');
   }
 
   /** Personnage stylisé, pieds en (fx, fy). */

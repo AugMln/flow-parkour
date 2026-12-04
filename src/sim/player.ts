@@ -33,12 +33,65 @@ function wallNear(w: World, s: number): boolean {
   return false;
 }
 
-export function updatePlayer(w: World, dir: number, down: boolean, jumpHeld: boolean) {
+/** Rebond mural si un mur est proche ; renvoie vrai s'il a eu lieu. */
+function tryWallJump(w: World, dir: number): boolean {
+  const p = w.p, P = w.params;
+  const wr = wallNear(w, 1), wl = wallNear(w, -1);
+  const wall = wr && wl ? (dir !== 0 ? dir : p.facing) : wr ? 1 : wl ? -1 : 0;
+  if (!wall) return false;
+  p.jumpBuffer = 0;
+  p.vx = -wall * P.wallJumpH;
+  p.vy = -P.jumpSpeed;
+  p.jumpHold = 1;
+  p.forceDir = -wall;
+  p.forceTimer = P.wallJumpForce;
+  p.facing = -wall;
+  p.wallSlide = 0;
+  emit(w, 'walljump', -wall);
+  return true;
+}
+
+const DIAG = 0.70710678118654752; // 1/√2 (constante : pas de fonction transcendante dans la simulation)
+
+export function updatePlayer(w: World, dir: number, vdir: number, down: boolean, jumpHeld: boolean) {
   const p = w.p, P = w.params;
   const grounded = onGround(w);
 
   if (grounded) p.coyote = P.coyoteFrames;
   else if (p.coyote > 0) p.coyote--;
+
+  // --- dash : recharge au sol, déclenchement (arrêt sur image), dash en cours
+  if (p.dashCooldown > 0) p.dashCooldown--;
+  // (aussi pendant un dash au sol, une fois le délai passé : c'est ce qui permet super saut + dash)
+  if (grounded && p.dashes < 1 && !p.dashPending && p.dashCooldown === 0) {
+    p.dashes = 1;
+    emit(w, 'refill');
+  }
+  if (p.dashPending) {
+    // fin de l'arrêt sur image : la direction tenue maintenant donne celle du dash
+    p.dashPending = 0;
+    let dx = dir, dy = vdir;
+    if (dx === 0 && dy === 0) dx = p.facing;
+    const k = dx !== 0 && dy !== 0 ? DIAG : 1;
+    const nvx = dx * P.dashSpeed * k;
+    p.vx = dx !== 0 && sign(p.vx) === dx && Math.abs(p.vx) > Math.abs(nvx) ? p.vx : nvx; // on ne perd pas un élan plus fort
+    p.vy = dy * P.dashSpeed * k;
+    p.dashDX = dx; p.dashDY = dy;
+    p.dashTimer = P.dashFrames;
+    p.jumpHold = 0; p.forceTimer = 0; p.wallSlide = 0;
+    if (dx !== 0) p.facing = dx;
+    if (p.duck && dy <= 0 && !collideAt(w, p.x, p.y, false)) p.duck = false;
+    emit(w, 'dash', (dx + 1) * 3 + (dy + 1));
+  } else if (p.dashBuffer > 0 && p.dashes > 0 && p.dashTimer === 0) {
+    p.dashBuffer = 0;
+    p.dashes--;
+    p.dashPending = 1;
+    p.dashCooldown = P.dashCooldown;
+    p.wallSlide = 0;
+    w.freeze = P.dashFreeze;
+    return;
+  }
+  if (p.dashTimer > 0) { updateDash(w, dir, grounded); return; }
 
   // après un rebond mural, la direction est imposée quelques images (sinon on se recolle au mur)
   if (p.forceTimer > 0) {
@@ -102,22 +155,53 @@ export function updatePlayer(w: World, dir: number, down: boolean, jumpHeld: boo
     emit(w, slideJump ? 'slidejump' : 'jump', Math.abs(p.vx));
   } else if (p.jumpBuffer > 0) {
     // rebond mural : mur proche d'un côté → on part de l'autre (entre deux murs, on quitte celui qu'on pousse)
-    const wr = wallNear(w, 1), wl = wallNear(w, -1);
-    const wall = wr && wl ? (dir !== 0 ? dir : p.facing) : wr ? 1 : wl ? -1 : 0;
-    if (wall) {
-      p.jumpBuffer = 0;
-      p.vx = -wall * P.wallJumpH;
-      p.vy = -P.jumpSpeed;
-      p.jumpHold = 1;
-      p.forceDir = -wall;
-      p.forceTimer = P.wallJumpForce;
-      p.facing = -wall;
-      p.wallSlide = 0;
-      emit(w, 'walljump', -wall);
-    }
+    tryWallJump(w, dir);
   }
 
   // --- déplacement
+  moveX(w, p.vx * DT);
+  moveY(w, p.vy * DT);
+}
+
+/** Dash en cours : vitesse fixe, pas de gravité ; un saut pendant le dash donne les sauts « techniques ». */
+function updateDash(w: World, dir: number, grounded: boolean) {
+  const p = w.p, P = w.params;
+  // diagonale vers le bas qui touche le sol : on glisse accroupi en gardant (et gonflant) l'élan
+  if (p.dashDY > 0 && p.dashDX !== 0 && grounded) {
+    p.dashDY = 0; p.vy = 0;
+    p.vx *= P.dashSlideMult;
+    p.duck = true;
+  }
+  if (p.jumpBuffer > 0) {
+    if ((grounded || p.coyote > 0) && p.dashDX !== 0 && p.dashDY >= 0) {
+      // super saut (dash horizontal au sol + saut) ; hyper saut si accroupi : plus long, plus bas
+      const hyper = p.duck;
+      p.vx = p.dashDX * P.superJumpH * (hyper ? P.hyperMult : 1);
+      p.vy = -P.jumpSpeed * (hyper ? P.hyperHeight : 1);
+      p.jumpHold = 1;
+      p.jumpBuffer = 0; p.coyote = 0; p.dashTimer = 0;
+      if (!collideAt(w, p.x, p.y, false)) p.duck = false;
+      emit(w, 'superjump', hyper ? 1 : 0);
+    } else if (p.dashDX === 0 && p.dashDY < 0 && (wallNear(w, 1) || wallNear(w, -1))) {
+      // super rebond mural (dash vers le haut le long d'un mur + saut)
+      const wall = wallNear(w, p.facing) ? p.facing : wallNear(w, 1) ? 1 : -1;
+      p.vx = -wall * P.superWallJumpH;
+      p.vy = -P.superWallJumpV;
+      p.jumpHold = 1;
+      p.forceDir = -wall; p.forceTimer = P.wallJumpForce;
+      p.facing = -wall;
+      p.jumpBuffer = 0; p.dashTimer = 0;
+      emit(w, 'superwalljump', -wall);
+    } else if (!grounded && tryWallJump(w, dir)) {
+      p.dashTimer = 0;
+    }
+  }
+  if (p.dashTimer > 0 && --p.dashTimer === 0) {
+    // fin du dash : on garde une partie de la vitesse
+    const k = p.dashDX !== 0 && p.dashDY !== 0 ? DIAG : 1;
+    if (p.dashDY <= 0) { p.vx = p.dashDX * P.endDashSpeed * k; p.vy = p.dashDY * P.endDashSpeed * k; }
+    if (p.vy < 0) p.vy *= P.endDashUpMult;
+  }
   moveX(w, p.vx * DT);
   moveY(w, p.vy * DT);
 }

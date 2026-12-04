@@ -2,7 +2,7 @@
 // Les appuis très courts (plus brefs qu'une image) sont mémorisés pour ne jamais être perdus.
 // Tactile, deux schémas à comparer :
 //  0 = pad à deux pouces : moitié gauche = stick (glisser), moitié droite = saut (maintenir = plus haut)
-//  1 = course automatique à une main : toucher = saut, glisser vers le bas = glissade
+//  1 = course automatique à une main : toucher = saut, glisser = dash dans cette direction, glisser vers le bas = glissade
 import { BTN } from '../sim/input';
 import type { ViewParams } from '../render/presentation';
 
@@ -19,9 +19,12 @@ const KEYS: Record<string, number> = {
   KeyV: BTN.GRAPPLE, KeyI: BTN.GRAPPLE,
 };
 
-interface TouchPtr { id: number; x0: number; y0: number; x: number; y: number; t0: number; role: 'stick' | 'jump' | 'auto'; kind: '' | 'jump' | 'slide' }
+interface TouchPtr { id: number; x0: number; y0: number; x: number; y: number; t0: number; role: 'stick' | 'jump' | 'dash' | 'auto'; kind: '' | 'jump' | 'slide' | 'dash' }
 
-export interface TouchUi { stick: { x0: number; y0: number; x: number; y: number } | null; jump: boolean; scheme: number }
+export interface TouchUi { stick: { x0: number; y0: number; x: number; y: number } | null; jump: boolean; dash: boolean; scheme: number }
+
+/** Boutons du pad (px CSS depuis le coin bas-droit) : une touche sur la moitié droite va au plus proche. */
+export const PAD_JUMP = { dx: 75, dy: 75, r: 44 }, PAD_DASH = { dx: 190, dy: 120, r: 38 };
 
 export class Input {
   device: Device = 'clavier';
@@ -33,6 +36,8 @@ export class Input {
   private touches = new Map<number, TouchPtr>();
   private touchHeld = 0;
   private touchLatched = 0;
+  private dashDirBits = 0; // direction d'un dash tactile par glissement, tenue quelques images
+  private dashHold = 0;
   onAction: (a: 'restart' | 'panel' | 'replay' | 'ghost' | 'slowmo') => void = () => {};
   onFirstInput: () => void = () => {};
   private started = false;
@@ -82,8 +87,13 @@ export class Input {
     this.first();
     const auto = this.view.touchScheme === 1;
     let role: TouchPtr['role'] = auto ? 'auto' : e.clientX < innerWidth / 2 ? 'stick' : 'jump';
-    for (const t of this.touches.values()) if (t.role === role && role !== 'jump') return; // un seul stick
+    if (role === 'jump') {
+      const d = (b: { dx: number; dy: number }) => Math.hypot(e.clientX - (innerWidth - b.dx), e.clientY - (innerHeight - b.dy));
+      if (d(PAD_DASH) < d(PAD_JUMP)) role = 'dash';
+    }
+    for (const t of this.touches.values()) if (t.role === role && role === 'stick') return; // un seul stick
     if (role === 'jump') this.touchLatched |= BTN.JUMP;
+    if (role === 'dash') this.touchLatched |= BTN.DASH;
     this.touches.set(e.pointerId, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), role, kind: '' });
   }
   private pMove(e: PointerEvent) {
@@ -92,8 +102,18 @@ export class Input {
     t.x = e.clientX; t.y = e.clientY;
     if (t.role === 'auto' && !t.kind) {
       const dx = t.x - t.x0, dy = t.y - t.y0, d = this.view.swipeDist;
-      if (dy > d && dy > Math.abs(dx) * 0.6) t.kind = 'slide';
-      else if (-dy > d && -dy > Math.abs(dx) * 0.6) { t.kind = 'jump'; this.touchLatched |= BTN.JUMP; }
+      if (Math.hypot(dx, dy) > d) {
+        // direction du glissement arrondie à 8 directions ; tout droit vers le bas = glissade
+        const sx = Math.abs(dx) > Math.abs(dy) * 0.414 ? Math.sign(dx) : 0;
+        const sy = Math.abs(dy) > Math.abs(dx) * 0.414 ? Math.sign(dy) : 0;
+        if (sx === 0 && sy > 0) t.kind = 'slide';
+        else {
+          t.kind = 'dash';
+          this.dashDirBits = (sx > 0 ? BTN.RIGHT : sx < 0 ? BTN.LEFT : 0) | (sy > 0 ? BTN.DOWN : sy < 0 ? BTN.UP : 0);
+          this.dashHold = 6;
+          this.touchLatched |= BTN.DASH;
+        }
+      }
     }
   }
   private pUp(e: PointerEvent) {
@@ -106,6 +126,7 @@ export class Input {
     let b = 0;
     for (const t of this.touches.values()) {
       if (t.role === 'jump') b |= BTN.JUMP;
+      else if (t.role === 'dash') continue; // appui ponctuel, déjà mémorisé
       else if (t.role === 'stick') {
         const dx = t.x - t.x0, dy = t.y - t.y0, dz = this.view.padDeadzone;
         if (dx > dz) b |= BTN.RIGHT; else if (dx < -dz) b |= BTN.LEFT;
@@ -123,12 +144,13 @@ export class Input {
   }
 
   touchUi(): TouchUi {
-    let stick: TouchUi['stick'] = null, jump = false;
+    let stick: TouchUi['stick'] = null, jump = false, dash = false;
     for (const t of this.touches.values()) {
       if (t.role === 'stick') stick = { x0: t.x0, y0: t.y0, x: t.x, y: t.y };
       if (t.role === 'jump') jump = true;
+      if (t.role === 'dash') dash = true;
     }
-    return { stick, jump, scheme: this.view.touchScheme };
+    return { stick, jump, dash, scheme: this.view.touchScheme };
   }
 
   // --- manette (disposition standard)
@@ -168,7 +190,8 @@ export class Input {
     let b = this.held | this.latched | this.padHeld | this.touchHeld | this.touchLatched;
     this.latched = 0;
     this.touchLatched = 0;
-    if (this.device === 'tactile' && this.view.touchScheme === 1 && !(b & (BTN.LEFT | BTN.RIGHT))) b |= this.autoDir > 0 ? BTN.RIGHT : BTN.LEFT; // course automatique
+    if (this.dashHold > 0) { this.dashHold--; b |= this.dashDirBits; } // pendant l'arrêt sur image, la direction compte
+    else if (this.device === 'tactile' && this.view.touchScheme === 1 && !(b & (BTN.LEFT | BTN.RIGHT))) b |= this.autoDir > 0 ? BTN.RIGHT : BTN.LEFT; // course automatique
     return b;
   }
 }

@@ -29,7 +29,7 @@ test('chargement, écran de départ, aucune erreur', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('le pilote automatique traverse les neuf salles : une capture par salle', async ({ page }) => {
+test('le pilote automatique traverse toutes les salles : une capture par salle', async ({ page }) => {
   test.skip(test.info().project.name !== 'pc', 'parcours complet sur PC uniquement');
   const errors = collectErrors(page);
   await page.goto('/');
@@ -58,7 +58,7 @@ test('déterminisme : le navigateur et Node donnent la même empreinte', async (
   const inputs: number[] = [];
   let b = 0;
   for (let i = 0; i < 6000; i++) {
-    if (i % 9 === 0) b = (nextU32(r) & (1 | 2 | 8 | 16)) | (nextU32(r) & 1 ? 2 : 0);
+    if (i % 9 === 0) b = (nextU32(r) & (1 | 2 | 4 | 8 | 16 | 64)) | (nextU32(r) & 1 ? 2 : 0);
     inputs.push(b);
   }
   const w = createWorld(buildLevel(testLevel()), defaultSimParams());
@@ -136,6 +136,12 @@ test('mobile, pad à deux pouces : bouger, sauter, s\'accroupir', async ({ page 
   await shot(page, '02-pad-accroupi');
   await t.up();
   expect(s3.duck).toBe(true);
+
+  await page.waitForTimeout(400);
+  await t.down(3, 915 - 190, 412 - 120); // bouton DASH
+  await page.waitForFunction(() => Math.abs((window as any).__game.world.p.vx) > 200, null, { timeout: 2000 });
+  await shot(page, '03-pad-dash');
+  await t.up();
   expect(errors).toEqual([]);
 });
 

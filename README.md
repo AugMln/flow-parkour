@@ -3,7 +3,7 @@
 Phase 1 : sensations de mouvement d'abord, sur un niveau gris. Construit par couches validées une à une :
 1. course, saut, glissade — v0.2, logique « plateforme de précision » (la v0.1 à pentes et inertie a été écartée)
 2. murs (glisser contre un mur, rebond mural) — v0.3
-3. dash aérien
+3. dash 8 directions, super / hyper sauts, super rebond mural — v0.4
 4. grappin
 
 ## Lancer en local

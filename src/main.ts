@@ -277,7 +277,7 @@ function frame(now: number) {
   audio.update(sp, p.mode === MODE.GROUND || p.wallSlide !== 0, (p.duck && Math.abs(p.vx) > world.params.slideMinSpeed) || p.wallSlide !== 0, p.mode !== MODE.DEAD, Math.abs(p.vx) * realDt, realDt);
   updateHud();
   if (panel.visible && (world.frame & 7) === 0) {
-    const st = p.mode === MODE.DEAD ? 'mort' : p.wallSlide ? 'mur' : p.mode === MODE.AIR ? 'air' : p.duck ? (Math.abs(p.vx) > world.params.slideMinSpeed ? 'glissade' : 'accroupi') : 'sol';
+    const st = p.mode === MODE.DEAD ? 'mort' : p.dashTimer > 0 || p.dashPending ? 'dash' : p.wallSlide ? 'mur' : p.mode === MODE.AIR ? 'air' : p.duck ? (Math.abs(p.vx) > world.params.slideMinSpeed ? 'glissade' : 'accroupi') : 'sol';
     const fps = Math.round(frameTimes.length / frameTimes.reduce((a, b) => a + b, 0));
     panel.setInfo(`${st} · vx ${Math.round(p.vx)} vy ${Math.round(p.vy)} · ${fps} fps`);
   }

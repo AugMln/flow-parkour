@@ -187,13 +187,72 @@ describe('murs', () => {
   });
 });
 
+describe('dash', () => {
+  const ground = () => world([...open(8), '..S']);
+
+  it('arrêt sur image, puis vitesse fixe sans gravité, puis vitesse de fin', () => {
+    const w = ground();
+    run(w, 0, 3);
+    step(w, BTN.JUMP);
+    run(w, BTN.JUMP, 10); // en l'air
+    const x0 = w.p.x, y0 = w.p.y;
+    step(w, BTN.RIGHT | BTN.DASH); // déclenchement
+    run(w, BTN.RIGHT, w.params.dashFreeze);
+    expect(w.p.x).toBe(x0); // figé pendant l'arrêt
+    step(w, BTN.RIGHT);
+    expect(w.events.some((e) => e.type === 'dash')).toBe(true);
+    expect(w.p.vx).toBe(w.params.dashSpeed);
+    expect(w.p.vy).toBe(0);
+    run(w, BTN.RIGHT, w.params.dashFrames - 2);
+    expect(Math.abs(w.p.y - y0)).toBeLessThanOrEqual(1); // pas de gravité pendant le dash
+    step(w, BTN.RIGHT);
+    expect(w.p.vx).toBe(w.params.endDashSpeed);
+  });
+
+  it('diagonale normalisée, direction lue à la fin de l\'arrêt sur image', () => {
+    const w = ground();
+    run(w, 0, 3);
+    step(w, BTN.DASH); // aucune direction au déclenchement
+    run(w, BTN.RIGHT | BTN.UP, w.params.dashFreeze + 1); // la direction choisie pendant l'arrêt compte
+    expect(w.p.vx).toBeCloseTo(w.params.dashSpeed * Math.SQRT1_2, 6);
+    expect(w.p.vy).toBeCloseTo(-w.params.dashSpeed * Math.SQRT1_2, 6);
+  });
+
+  it('un seul dash en l\'air, rechargé en touchant le sol', () => {
+    const w = ground();
+    run(w, 0, 3);
+    step(w, BTN.JUMP);
+    run(w, BTN.JUMP, 5);
+    step(w, BTN.DASH | BTN.UP);
+    run(w, BTN.UP, 15);
+    expect(w.p.dashes).toBe(0);
+    step(w, BTN.DASH);
+    run(w, 0, 3);
+    expect(w.events.some((e) => e.type === 'dash')).toBe(false);
+    run(w, 0, 80); // retombe
+    expect(w.p.mode).toBe(MODE.GROUND);
+    expect(w.p.dashes).toBe(1);
+  });
+
+  it('super saut : dash horizontal au sol + saut = grande vitesse horizontale', () => {
+    const w = ground();
+    run(w, 0, 3);
+    step(w, BTN.RIGHT | BTN.DASH);
+    run(w, BTN.RIGHT, w.params.dashFreeze + 3);
+    step(w, BTN.RIGHT | BTN.JUMP);
+    expect(w.events.some((e) => e.type === 'superjump')).toBe(true);
+    expect(w.p.vx).toBe(w.params.superJumpH);
+    expect(w.p.vy).toBeLessThan(0);
+  });
+});
+
 describe('déterminisme', () => {
   function randomRun(seed: number, frames: number): string {
     const w = createWorld(buildLevel(testLevel()), defaultSimParams());
     const r = makeRng(seed);
     let b = 0;
     for (let i = 0; i < frames; i++) {
-      if (i % 7 === 0) b = (nextU32(r) & (BTN.LEFT | BTN.RIGHT | BTN.DOWN | BTN.JUMP));
+      if (i % 7 === 0) b = (nextU32(r) & (BTN.LEFT | BTN.RIGHT | BTN.UP | BTN.DOWN | BTN.JUMP | BTN.DASH));
       step(w, b);
     }
     return hashWorld(w);

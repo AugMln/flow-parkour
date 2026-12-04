@@ -45,9 +45,23 @@ export const SIM_PARAM_DEFS = {
   wallJumpForce: { v: 10, min: 0, max: 30, step: 1, group: 'Murs', label: 'Direction imposée après rebond (images)' },
   wallJumpDist: { v: 3, min: 1, max: 8, step: 1, group: 'Murs', label: 'Distance max. au mur pour rebondir (px)' },
 
+  // --- Dash
+  dashSpeed: { v: 240, min: 60, max: 600, step: 5, group: 'Dash', label: 'Vitesse du dash (px/s)' },
+  dashFrames: { v: 9, min: 2, max: 30, step: 1, group: 'Dash', label: 'Durée du dash (images)' },
+  dashFreeze: { v: 3, min: 0, max: 10, step: 1, group: 'Dash', label: 'Arrêt sur image au départ (images)' },
+  endDashSpeed: { v: 160, min: 0, max: 400, step: 5, group: 'Dash', label: 'Vitesse gardée à la fin' },
+  endDashUpMult: { v: 0.75, min: 0, max: 1, step: 0.01, group: 'Dash', label: 'Vitesse montante gardée (×)' },
+  dashCooldown: { v: 6, min: 0, max: 60, step: 1, group: 'Dash', label: 'Délai avant recharge (images)' },
+  dashSlideMult: { v: 1.2, min: 1, max: 2, step: 0.01, group: 'Dash', label: 'Diagonale bas au sol : élan (×)' },
+  superJumpH: { v: 260, min: 90, max: 500, step: 5, group: 'Dash', label: 'Super saut : vitesse horizontale' },
+  hyperMult: { v: 1.25, min: 1, max: 2, step: 0.01, group: 'Dash', label: 'Hyper saut (accroupi) : élan (×)' },
+  hyperHeight: { v: 0.5, min: 0.2, max: 1, step: 0.01, group: 'Dash', label: 'Hyper saut : hauteur (×)' },
+  superWallJumpH: { v: 170, min: 60, max: 400, step: 5, group: 'Dash', label: 'Super rebond mural : horizontal' },
+  superWallJumpV: { v: 190, min: 100, max: 400, step: 5, group: 'Dash', label: 'Super rebond mural : vertical' },
+
   // --- Assistances
   coyoteFrames: { v: 6, min: 0, max: 20, step: 1, group: 'Assistances', label: 'Coyote time (images)' },
-  bufferFrames: { v: 5, min: 0, max: 20, step: 1, group: 'Assistances', label: 'Saut mémorisé (images)' },
+  bufferFrames: { v: 5, min: 0, max: 20, step: 1, group: 'Assistances', label: 'Saut / dash mémorisé (images)' },
   cornerCorrect: { v: 4, min: 0, max: 8, step: 1, group: 'Assistances', label: 'Correction de coin tête (px)' },
   ledgeAssist: { v: 3, min: 0, max: 8, step: 1, group: 'Assistances', label: 'Montée auto de rebord (px)' },
 

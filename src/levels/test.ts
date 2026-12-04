@@ -1,4 +1,4 @@
-// Niveau gris de test. Couche 1 : salles 1 à 6 ; couche 2 (murs) : salles 7 à 9. Chaque salle teste une chose.
+// Niveau gris de test. Couche 1 : salles 1 à 6 ; couche 2 (murs) : 7 à 9 ; couche 3 (dash) : 10 à 12. Chaque salle teste une chose.
 // Repères : un saut complet monte de 3 tuiles (24 px) et franchit ~6 tuiles en courant.
 // Règle de confort : marches ≤ 2 tuiles, trous ≤ 4 tuiles, cheminées de 4 tuiles de large.
 import type { RoomDef } from '../sim/level';
@@ -81,11 +81,28 @@ export function testLevel(): RoomDef[] {
     .rect(5, 29, 10, 29).rect(5, 28, 10, 28, '^')
     .set(2, 4, 'S');
 
-  // 9 — enchaînement final : glissade, trou, cheminée, saut au sommet, arrivée
-  const r9 = room(60, { left: [13, 18] });
+  // 9 — enchaînement murs : glissade, trou, cheminée, saut au sommet
+  const r9 = room(60, { left: [13, 18], right: [1, 6] });
   r9.rect(0, 19, 59, 22).rect(8, 0, 12, 17).pit(16, 19, 19)
     .rect(24, 0, 25, 15).rect(30, 7, 59, 22).pit(38, 41, 7)
-    .rect(54, 3, 54, 6, 'F').set(2, 18, 'S');
+    .set(2, 18, 'S');
+
+  // Repères dash (mesurés) : saut + dash ≈ 14 tuiles, saut + dash haut ≈ 8 tuiles de haut,
+  // super saut + dash ≈ 20 tuiles, hyper saut ≈ 13 tuiles à moins d'une tuile de haut.
+  // 10 — dash : un trou trop large pour un saut, un mur trop haut, un second trou
+  const r10 = room(50, { left: [13, 18], right: [13, 18] });
+  r10.rect(0, 19, 49, 22).pit(10, 19, 19).rect(26, 13, 31, 18).pit(36, 45, 19).set(3, 18, 'S');
+
+  // 11 — diagonales : un pilier au-dessus des pics, puis une corniche plus haute
+  const r11 = room(40, { left: [13, 18], right: [5, 10] });
+  r11.rect(0, 19, 7, 22).rect(8, 22, 39, 22).rect(8, 21, 39, 21, '^')
+    .rect(16, 14, 21, 22).rect(30, 11, 39, 22).set(3, 18, 'S');
+
+  // 12 — vitesse : un trou de 17 tuiles (super saut + dash), un tunnel bas au-dessus de pics (hyper saut), arrivée
+  const r12 = room(60, { left: [13, 18] });
+  r12.rect(0, 19, 59, 22).pit(13, 29, 19)
+    .rect(36, 0, 52, 16).pit(40, 48, 19)
+    .rect(57, 15, 57, 18, 'F').set(3, 18, 'S');
 
   return [
     { name: '1 · Courir et sauter', x: 0, y: 0, rows: r1.rows() },
@@ -96,6 +113,9 @@ export function testLevel(): RoomDef[] {
     { name: '6 · Enchaînement', x: 200, y: 0, rows: r6.rows() },
     { name: '7 · Rebond mural (cheminée)', x: 280, y: 0, rows: r7.rows(), bot: [1, -2] },
     { name: '8 · Descente le long des murs', x: 320, y: 0, rows: r8.rows(), bot: [1, 1] },
-    { name: '9 · Enchaînement final', x: 344, y: 18, rows: r9.rows(), bot: [1, -0.5] },
+    { name: '9 · Enchaînement murs', x: 344, y: 18, rows: r9.rows(), bot: [1, -0.5] },
+    { name: '10 · Dash', x: 404, y: 6, rows: r10.rows(), bot: [1, -0.5] },
+    { name: '11 · Diagonales', x: 454, y: 6, rows: r11.rows(), bot: [1, -0.5] },
+    { name: '12 · Super et hyper sauts', x: 494, y: -2, rows: r12.rows() },
   ];
 }
