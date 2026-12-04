@@ -244,6 +244,21 @@ describe('dash', () => {
     expect(w.p.vx).toBe(w.params.superJumpH);
     expect(w.p.vy).toBeLessThan(0);
   });
+
+  it('super saut + dash : saut appuyé juste après le dash (pendant l\'arrêt sur image), dash encore dispo en l\'air', () => {
+    const w = ground();
+    run(w, 0, 3);
+    step(w, BTN.RIGHT | BTN.DASH);
+    step(w, BTN.RIGHT);
+    step(w, BTN.RIGHT | BTN.JUMP); // enchaînement rapide, typique à la manette
+    let sj = false, airDash = false;
+    for (let i = 0; i < 30; i++) {
+      step(w, BTN.RIGHT | BTN.JUMP | (i === 20 ? BTN.DASH : 0));
+      for (const e of w.events) { if (e.type === 'superjump') sj = true; if (e.type === 'dash' && sj) airDash = true; }
+    }
+    expect(sj).toBe(true);
+    expect(airDash).toBe(true);
+  });
 });
 
 describe('déterminisme', () => {

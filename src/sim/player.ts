@@ -182,6 +182,8 @@ function updateDash(w: World, dir: number, grounded: boolean) {
       p.jumpBuffer = 0; p.coyote = 0; p.dashTimer = 0;
       if (!collideAt(w, p.x, p.y, false)) p.duck = false;
       emit(w, 'superjump', hyper ? 1 : 0);
+      // au sol, le super saut rend le dash quel que soit le moment (sinon fenêtre de ~4 images : injouable à la manette)
+      if (grounded && P.superRefill && p.dashes < 1) { p.dashes = 1; emit(w, 'refill'); }
     } else if (p.dashDX === 0 && p.dashDY < 0 && (wallNear(w, 1) || wallNear(w, -1))) {
       // super rebond mural (dash vers le haut le long d'un mur + saut)
       const wall = wallNear(w, p.facing) ? p.facing : wallNear(w, 1) ? 1 : -1;

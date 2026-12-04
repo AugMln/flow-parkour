@@ -25,8 +25,8 @@ it('chaque salle se fait depuis son point d\'apparition', () => {
     const w = createWorld(level, defaultSimParams());
     w.room = r; w.spawn = { ...room.spawns[0] }; w.p.x = w.spawn.x; w.p.y = w.spawn.y;
     const bot = new Autoplay();
-    for (let i = 0; i < 60 * 40 && w.room === r && !w.finished; i++) step(w, bot.next(w));
-    expect(w.room !== r || w.finished, `salle ${room.name}`).toBe(true);
+    for (let i = 0; i < 60 * 40 && w.room <= r && !w.finished; i++) step(w, bot.next(w));
+    expect(w.room > r || w.finished, `salle ${room.name}` + ' (sortie par la suite du niveau)').toBe(true);
     expect(w.deaths, `salle ${room.name}`).toBe(0);
   });
 }, 60_000);

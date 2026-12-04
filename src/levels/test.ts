@@ -111,7 +111,7 @@ export function testLevel(): RoomDef[] {
     { name: '4 · Glissade', x: 120, y: 0, rows: r4.rows() },
     { name: '5 · Rebords et coins', x: 160, y: 0, rows: r5.rows() },
     { name: '6 · Enchaînement', x: 200, y: 0, rows: r6.rows() },
-    { name: '7 · Rebond mural (cheminée)', x: 280, y: 0, rows: r7.rows(), bot: [1, -2] },
+    { name: '7 · Rebond mural (cheminée)', x: 280, y: 0, rows: r7.rows(), bot: [1, -0.6] },
     { name: '8 · Descente le long des murs', x: 320, y: 0, rows: r8.rows(), bot: [1, 1] },
     { name: '9 · Enchaînement murs', x: 344, y: 18, rows: r9.rows(), bot: [1, -0.5] },
     { name: '10 · Dash', x: 404, y: 6, rows: r10.rows(), bot: [1, -0.5] },

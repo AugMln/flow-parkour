@@ -162,10 +162,18 @@ export class Input {
       const b = (i: number) => !!gp.buttons[i]?.pressed;
       const ax = gp.axes[0] ?? 0, ay = gp.axes[1] ?? 0;
       let h = 0;
-      if (ax < -0.4 || b(14)) h |= BTN.LEFT;
-      if (ax > 0.4 || b(15)) h |= BTN.RIGHT;
-      if (ay < -0.5 || b(12)) h |= BTN.UP;
-      if (ay > 0.5 || b(13)) h |= BTN.DOWN;
+      // stick : 8 secteurs égaux de 45° (une poussée « à droite » un peu inclinée reste à droite)
+      if (Math.hypot(ax, ay) > 0.45) {
+        const s = ((Math.round(Math.atan2(ay, ax) / (Math.PI / 4)) % 8) + 8) % 8; // 0 = droite, 2 = bas, 4 = gauche, 6 = haut
+        if (s === 7 || s === 0 || s === 1) h |= BTN.RIGHT;
+        if (s >= 3 && s <= 5) h |= BTN.LEFT;
+        if (s >= 1 && s <= 3) h |= BTN.DOWN;
+        if (s >= 5 && s <= 7) h |= BTN.UP;
+      }
+      if (b(14)) h |= BTN.LEFT;
+      if (b(15)) h |= BTN.RIGHT;
+      if (b(12)) h |= BTN.UP;
+      if (b(13)) h |= BTN.DOWN;
       if (b(0) || b(3)) h |= BTN.JUMP;
       if (b(6) || b(7)) h |= BTN.SLIDE;
       if (b(2) || b(1)) h |= BTN.DASH;

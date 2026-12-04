@@ -54,6 +54,7 @@ export const SIM_PARAM_DEFS = {
   dashCooldown: { v: 6, min: 0, max: 60, step: 1, group: 'Dash', label: 'Délai avant recharge (images)' },
   dashSlideMult: { v: 1.2, min: 1, max: 2, step: 0.01, group: 'Dash', label: 'Diagonale bas au sol : élan (×)' },
   superJumpH: { v: 260, min: 90, max: 500, step: 5, group: 'Dash', label: 'Super saut : vitesse horizontale' },
+  superRefill: { v: 1, min: 0, max: 1, step: 1, group: 'Dash', label: 'Super saut au sol recharge le dash (0/1)' },
   hyperMult: { v: 1.25, min: 1, max: 2, step: 0.01, group: 'Dash', label: 'Hyper saut (accroupi) : élan (×)' },
   hyperHeight: { v: 0.5, min: 0.2, max: 1, step: 0.01, group: 'Dash', label: 'Hyper saut : hauteur (×)' },
   superWallJumpH: { v: 170, min: 60, max: 400, step: 5, group: 'Dash', label: 'Super rebond mural : horizontal' },
