@@ -84,6 +84,8 @@ export class Audio {
         case 'dash': this.thud(0.22, 2800, 0.13); this.sweep(520, 160, 0.12, 0.09, 'sawtooth'); break;
         case 'superjump': case 'superwalljump': this.sweep(180, 900, 0.2, 0.14, 'triangle'); this.boom(0.25, 90); break;
         case 'refill': this.chime([1320], 0.05); break;
+        case 'hook': this.thud(0.16, 3500, 0.04); this.chime([1500, 2250], 0.04); break;
+        case 'unhook': this.sweep(420, 260, 0.06, 0.05, 'triangle'); break;
         case 'walljump': this.sweep(280, 620, 0.1, 0.12, 'triangle'); this.thud(0.14, 1600, 0.05); break;
         case 'land': {
           const k = Math.min(1, e.v / 240);

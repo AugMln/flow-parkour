@@ -98,10 +98,25 @@ export function testLevel(): RoomDef[] {
   r11.rect(0, 19, 7, 22).rect(8, 22, 39, 22).rect(8, 21, 39, 21, '^')
     .rect(16, 14, 21, 22).rect(30, 11, 39, 22).set(3, 18, 'S');
 
-  // 12 — vitesse : un trou de 17 tuiles (super saut + dash), un tunnel bas au-dessus de pics (hyper saut), arrivée
-  const r12 = room(60, { left: [13, 18] });
+  // 12 — vitesse : un trou de 17 tuiles (super saut + dash), un tunnel bas au-dessus de pics (hyper saut)
+  const r12 = room(60, { left: [13, 18], right: [13, 18] });
   r12.rect(0, 19, 59, 22).pit(13, 29, 19)
     .rect(36, 0, 52, 16).pit(40, 48, 19)
+    .set(3, 18, 'S');
+
+  // Repère grappin (mesuré) : un anneau, élan tenu, lâcher au bon moment ≈ 25 tuiles franchies.
+  // 13 — grappin : un trou de 22 tuiles (au-delà de super saut + dash), un anneau
+  const r13 = room(50, { left: [13, 18], right: [13, 18] });
+  r13.rect(0, 19, 49, 22).pit(10, 31, 19).set(18, 8, 'o').set(3, 18, 'S');
+
+  // 14 — balanciers en chaîne au-dessus d'une longue fosse
+  const r14 = room(70, { left: [13, 18], right: [13, 18] });
+  r14.rect(0, 19, 69, 22).pit(6, 61, 19).set(14, 8, 'o').set(32, 7, 'o').set(50, 8, 'o').set(2, 18, 'S');
+
+  // 15 — final : trou (saut + dash), mur trop haut (grappin au-dessus), balancier, arrivée
+  const r15 = room(60, { left: [13, 18] });
+  r15.rect(0, 19, 59, 22).pit(8, 19, 19).rect(30, 9, 33, 18).set(25, 6, 'o')
+    .pit(34, 49, 19).set(42, 6, 'o')
     .rect(57, 15, 57, 18, 'F').set(3, 18, 'S');
 
   return [
@@ -117,5 +132,8 @@ export function testLevel(): RoomDef[] {
     { name: '10 · Dash', x: 404, y: 6, rows: r10.rows(), bot: [1, -0.5] },
     { name: '11 · Diagonales', x: 454, y: 6, rows: r11.rows(), bot: [1, -0.5] },
     { name: '12 · Super et hyper sauts', x: 494, y: -2, rows: r12.rows() },
+    { name: '13 · Grappin', x: 554, y: -2, rows: r13.rows() },
+    { name: '14 · Balanciers en chaîne', x: 604, y: -2, rows: r14.rows() },
+    { name: '15 · Final', x: 674, y: -2, rows: r15.rows(), bot: [1, -0.3] },
   ];
 }

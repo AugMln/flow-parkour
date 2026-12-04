@@ -60,6 +60,18 @@ export const SIM_PARAM_DEFS = {
   superWallJumpH: { v: 170, min: 60, max: 400, step: 5, group: 'Dash', label: 'Super rebond mural : horizontal' },
   superWallJumpV: { v: 190, min: 100, max: 400, step: 5, group: 'Dash', label: 'Super rebond mural : vertical' },
 
+  // --- Grappin
+  grappleRange: { v: 80, min: 24, max: 200, step: 1, group: 'Grappin', label: 'Portée (px)' },
+  grappleBehind: { v: 1.6, min: 1, max: 5, step: 0.05, group: 'Grappin', label: 'Visée : pénalité anneau derrière (×)' },
+  grappleBelow: { v: 2, min: 1, max: 5, step: 0.05, group: 'Grappin', label: 'Visée : pénalité anneau plus bas (×)' },
+  ropeMin: { v: 16, min: 4, max: 80, step: 1, group: 'Grappin', label: 'Corde minimale (px)' },
+  reelSpeed: { v: 70, min: 0, max: 300, step: 5, group: 'Grappin', label: 'Enroulement haut / bas (px/s)' },
+  swingAccel: { v: 260, min: 0, max: 1500, step: 10, group: 'Grappin', label: 'Élan gauche / droite (px/s²)' },
+  swingGravity: { v: 700, min: 100, max: 3000, step: 10, group: 'Grappin', label: 'Gravité au bout de la corde' },
+  swingMaxSpeed: { v: 320, min: 60, max: 800, step: 5, group: 'Grappin', label: 'Vitesse max. au balancier' },
+  hookJump: { v: 110, min: 0, max: 300, step: 1, group: 'Grappin', label: 'Saut en lâchant : impulsion vers le haut' },
+  grappleRefill: { v: 1, min: 0, max: 1, step: 1, group: 'Grappin', label: 'S\'accrocher recharge le dash (0/1)' },
+
   // --- Assistances
   coyoteFrames: { v: 6, min: 0, max: 20, step: 1, group: 'Assistances', label: 'Coyote time (images)' },
   bufferFrames: { v: 5, min: 0, max: 20, step: 1, group: 'Assistances', label: 'Saut / dash mémorisé (images)' },

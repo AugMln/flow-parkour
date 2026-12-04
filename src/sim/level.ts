@@ -9,7 +9,7 @@ export interface RoomDef {
   x: number; y: number; // position dans le monde, en tuiles
   /** Sens de progression pour le pilote automatique : score = bx·x + by·y (défaut : vers la droite). */
   bot?: [number, number];
-  rows: string[]; // '#' plein, '.' vide, '^' pics vers le haut, 'v' pics vers le bas, 'S' apparition, 'F' arrivée
+  rows: string[]; // '#' plein, '.' vide, '^' pics vers le haut, 'v' pics vers le bas, 'S' apparition, 'F' arrivée, 'o' anneau de grappin
 }
 
 export interface Room {
@@ -23,6 +23,7 @@ export interface Level {
   tx0: number; ty0: number; tw: number; th: number; // grille du monde, en tuiles
   tiles: Uint8Array;
   rooms: Room[];
+  anchors: { x: number; y: number }[]; // anneaux de grappin (centre, en pixels)
 }
 
 export function buildLevel(defs: RoomDef[]): Level {
@@ -34,6 +35,7 @@ export function buildLevel(defs: RoomDef[]): Level {
   const tw = x1 - x0, th = y1 - y0;
   const tiles = new Uint8Array(tw * th);
   const rooms: Room[] = [];
+  const anchors: { x: number; y: number }[] = [];
   for (const d of defs) {
     const w = d.rows[0].length;
     const spawns: { x: number; y: number }[] = [];
@@ -44,11 +46,12 @@ export function buildLevel(defs: RoomDef[]): Level {
         const t = c === '#' ? T.SOLID : c === '^' ? T.SPIKE_UP : c === 'v' ? T.SPIKE_DOWN : c === 'F' ? T.FINISH : T.EMPTY;
         tiles[(d.y + j - y0) * tw + (d.x + i - x0)] = t;
         if (c === 'S') spawns.push({ x: (d.x + i) * TILE + TILE / 2, y: (d.y + j + 1) * TILE });
+        if (c === 'o') anchors.push({ x: (d.x + i) * TILE + TILE / 2, y: (d.y + j) * TILE + TILE / 2 });
       }
     });
     rooms.push({ name: d.name, x: d.x * TILE, y: d.y * TILE, w: w * TILE, h: d.rows.length * TILE, spawns, bot: d.bot ?? [1, -0.01] });
   }
-  return { tx0: x0, ty0: y0, tw, th, tiles, rooms };
+  return { tx0: x0, ty0: y0, tw, th, tiles, rooms, anchors };
 }
 
 export function tileAt(L: Level, tx: number, ty: number): number {
@@ -78,6 +81,17 @@ export function hazardIn(L: Level, x: number, y: number, w: number, h: number, v
       else if (t === T.SPIKE_DOWN && vy <= 0 && y < j * TILE + 3) return 'spike';
     }
   return finish ? 'finish' : null;
+}
+
+/** Ligne de vue entre deux points : aucune tuile pleine sur le segment (échantillonné tous les 2 px). */
+export function lineClear(L: Level, x0: number, y0: number, x1: number, y1: number): boolean {
+  const dx = x1 - x0, dy = y1 - y0;
+  const n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 2);
+  for (let k = 1; k < n; k++) {
+    const x = x0 + (dx * k) / n, y = y0 + (dy * k) / n;
+    if (tileAt(L, Math.floor(x / TILE), Math.floor(y / TILE)) === T.SOLID) return false;
+  }
+  return true;
 }
 
 export function roomAt(L: Level, x: number, y: number): number {

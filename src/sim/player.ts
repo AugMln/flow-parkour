@@ -3,7 +3,7 @@
 // - déplacement pixel par pixel avec reste sous-pixel (aucun traversement, positions entières) ;
 // - accélération quasi instantanée, saut à hauteur variable par maintien, sommet adouci.
 import { DT, DUCK_H, PH, PW } from './constants';
-import { solidIn } from './level';
+import { lineClear, solidIn } from './level';
 import type { World } from './world';
 import { emit } from './world';
 
@@ -53,13 +53,64 @@ function tryWallJump(w: World, dir: number): boolean {
 
 const DIAG = 0.70710678118654752; // 1/√2 (constante : pas de fonction transcendante dans la simulation)
 
-export function updatePlayer(w: World, dir: number, vdir: number, down: boolean, jumpHeld: boolean) {
+/**
+ * Anneau visé par le grappin (indice, -1 si aucun) : à portée, en ligne de vue ; le plus proche,
+ * en pénalisant ceux qui sont derrière ou plus bas (visée automatique). Sert aussi au rendu.
+ */
+export function findAnchor(w: World): number {
+  const p = w.p, P = w.params;
+  const cx = p.x + p.rx, cy = p.y + p.ry - PH / 2;
+  const r2 = P.grappleRange * P.grappleRange;
+  let best = -1, bs = Infinity;
+  const A = w.level.anchors;
+  for (let i = 0; i < A.length; i++) {
+    const dx = A[i].x - cx, dy = A[i].y - cy;
+    const d2 = dx * dx + dy * dy;
+    if (d2 > r2) continue;
+    let s = d2;
+    if (dx * p.facing < 0) s *= P.grappleBehind * P.grappleBehind;
+    if (dy > 0) s *= P.grappleBelow * P.grappleBelow;
+    if (s < bs && lineClear(w.level, cx, cy, A[i].x, A[i].y)) { bs = s; best = i; }
+  }
+  return best;
+}
+
+function unhook(w: World) {
+  w.p.hook = 0;
+  w.p.hookLock = 1;
+  emit(w, 'unhook');
+}
+
+export function updatePlayer(w: World, dir: number, vdir: number, down: boolean, jumpHeld: boolean, grappleHeld = false) {
   const p = w.p, P = w.params;
   const grounded = onGround(w);
 
   if (grounded) p.coyote = P.coyoteFrames;
   else if (p.coyote > 0) p.coyote--;
 
+  // --- grappin : lâcher (bouton relâché, saut), accroche automatique tant que le bouton est tenu en l'air
+  if (!grappleHeld) p.hookLock = 0;
+  if (p.hook) {
+    if (!grappleHeld) unhook(w);
+    else if (p.jumpBuffer > 0) {
+      unhook(w);
+      p.jumpBuffer = 0;
+      p.vy = Math.min(p.vy, 0) - P.hookJump;
+      p.jumpHold = 1;
+      emit(w, 'jump', Math.abs(p.vx));
+    }
+  } else if (grappleHeld && !p.hookLock && !grounded && !p.dashPending) {
+    const i = findAnchor(w);
+    if (i >= 0) {
+      const a = w.level.anchors[i];
+      const dx = p.x + p.rx - a.x, dy = p.y + p.ry - PH / 2 - a.y;
+      p.hook = i + 1;
+      p.ropeLen = Math.max(P.ropeMin, Math.min(P.grappleRange, Math.sqrt(dx * dx + dy * dy)));
+      p.dashTimer = 0; p.forceTimer = 0; p.jumpHold = 0; p.wallSlide = 0;
+      emit(w, 'hook', i);
+      if (P.grappleRefill && p.dashes < 1) { p.dashes = 1; emit(w, 'refill'); }
+    }
+  }
   // --- dash : recharge au sol, déclenchement (arrêt sur image), dash en cours
   if (p.dashCooldown > 0) p.dashCooldown--;
   // (aussi pendant un dash au sol, une fois le délai passé : c'est ce qui permet super saut + dash)
@@ -83,6 +134,7 @@ export function updatePlayer(w: World, dir: number, vdir: number, down: boolean,
     if (p.duck && dy <= 0 && !collideAt(w, p.x, p.y, false)) p.duck = false;
     emit(w, 'dash', (dx + 1) * 3 + (dy + 1));
   } else if (p.dashBuffer > 0 && p.dashes > 0 && p.dashTimer === 0) {
+    if (p.hook) unhook(w); // dash pendant le balancier : on lâche et on dashe
     p.dashBuffer = 0;
     p.dashes--;
     p.dashPending = 1;
@@ -92,6 +144,7 @@ export function updatePlayer(w: World, dir: number, vdir: number, down: boolean,
     return;
   }
   if (p.dashTimer > 0) { updateDash(w, dir, grounded); return; }
+  if (p.hook) { updateHook(w, dir, vdir, grounded); return; }
 
   // après un rebond mural, la direction est imposée quelques images (sinon on se recolle au mur)
   if (p.forceTimer > 0) {
@@ -161,6 +214,32 @@ export function updatePlayer(w: World, dir: number, vdir: number, down: boolean,
   // --- déplacement
   moveX(w, p.vx * DT);
   moveY(w, p.vy * DT);
+}
+
+/**
+ * Balancier : gravité, élan gauche / droite, enroulement haut / bas. La corde tendue annule la vitesse
+ * qui l'allongerait (il reste la vitesse tangentielle : pendule) et ramène la position sur le cercle.
+ */
+function updateHook(w: World, dir: number, vdir: number, grounded: boolean) {
+  const p = w.p, P = w.params;
+  const a = w.level.anchors[p.hook - 1];
+  if (vdir !== 0) p.ropeLen = Math.max(P.ropeMin, Math.min(P.grappleRange, p.ropeLen + vdir * P.reelSpeed * DT));
+  if (grounded) p.vx = approach(p.vx, P.maxRun * dir, P.runAccel * DT);
+  else { p.vy += P.swingGravity * DT; p.vx += dir * P.swingAccel * DT; }
+  let ex = 0, ey = 0;
+  const dx = p.x + p.rx - a.x, dy = p.y + p.ry - PH / 2 - a.y;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  if (d > p.ropeLen && d > 0) {
+    const nx = dx / d, ny = dy / d;
+    const vr = p.vx * nx + p.vy * ny;
+    if (vr > 0) { p.vx -= vr * nx; p.vy -= vr * ny; }
+    ex = -nx * (d - p.ropeLen); ey = -ny * (d - p.ropeLen);
+  }
+  const s = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+  if (s > P.swingMaxSpeed) { p.vx *= P.swingMaxSpeed / s; p.vy *= P.swingMaxSpeed / s; }
+  if (dir !== 0) p.facing = dir;
+  moveX(w, p.vx * DT + ex);
+  moveY(w, p.vy * DT + ey);
 }
 
 /** Dash en cours : vitesse fixe, pas de gravité ; un saut pendant le dash donne les sauts « techniques ». */

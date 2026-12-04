@@ -1,9 +1,9 @@
 // Rendu Canvas 2D : salles en tuiles grises, personnage stylisé (squash & stretch, écharpe),
 // particules, contrôles tactiles. Lit l'état de la simulation, ne le modifie jamais.
-import { PAD_DASH, PAD_JUMP, type TouchUi } from '../input/input';
+import { PAD_DASH, PAD_HOOK, PAD_JUMP, type TouchUi } from '../input/input';
 import { DUCK_H, PH, TILE } from '../sim/constants';
 import { T, tileAt, type Level } from '../sim/level';
-import { MODE } from '../sim/player';
+import { MODE, findAnchor } from '../sim/player';
 import type { SimEvent, World } from '../sim/world';
 import { Camera } from './camera';
 import { Particles, Scarf } from './fx';
@@ -109,6 +109,15 @@ export class Renderer {
           this.setSquash(1.35, 0.75);
           P.burst(14, () => ({ x: ev.x, y: ev.y - 2, vx: -p.vx * (0.2 + Math.random() * 0.4), vy: -Math.random() * 50, life: 0.35, max: 0.35, size: 0.7, color: Math.random() < 0.5 ? '#ffd36b' : '#3fe0d0', kind: 1, g: 200, drag: 1 }));
           break;
+        case 'hook': {
+          const a = this.level.anchors[ev.v];
+          this.setSquash(0.85, 1.15);
+          P.burst(8, (i) => {
+            const ang = (i / 8) * Math.PI * 2;
+            return { x: a.x, y: a.y, vx: Math.cos(ang) * 40, vy: Math.sin(ang) * 40, life: 0.2, max: 0.2, size: 0.7, color: '#ffd36b', kind: 1, drag: 4 };
+          });
+          break;
+        }
         case 'refill':
           this.refillT = 0.2;
           break;
@@ -210,6 +219,29 @@ export class Renderer {
       ctx.globalAlpha = 0.3;
       this.figure(ghost.x, ghost.y, 1, 1, ghost.duck, ghost.facing, 0, false, '#cfe8ff', '#cfe8ff', '#cfe8ff', true);
       ctx.globalAlpha = 1;
+    }
+
+    // anneaux de grappin (repère sur celui qui serait visé)
+    const target = p.mode === MODE.AIR && !p.hook ? findAnchor(w) : -1;
+    L.anchors.forEach((a, i) => {
+      if (Math.abs(a.x - camX) > vw / 2 + 16 || Math.abs(a.y - camY) > vh / 2 + 16) return;
+      const hooked = p.hook === i + 1;
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = hooked ? '#ffd36b' : '#c3cad3';
+      ctx.beginPath(); ctx.arc(a.x, a.y, 2.5, 0, Math.PI * 2); ctx.stroke();
+      if (i === target) {
+        ctx.lineWidth = 0.75;
+        ctx.strokeStyle = 'rgba(255,211,107,0.8)';
+        const r = 5 + Math.sin(performance.now() / 90) * 0.8;
+        ctx.beginPath(); ctx.arc(a.x, a.y, r, 0, Math.PI * 2); ctx.stroke();
+      }
+    });
+    // corde
+    if (p.hook && p.mode !== MODE.DEAD) {
+      const a = L.anchors[p.hook - 1];
+      ctx.strokeStyle = '#e8eef5';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(x, y - (p.duck ? DUCK_H : PH) + 3); ctx.lineTo(a.x, a.y); ctx.stroke();
     }
 
     // traînée du dash
@@ -340,6 +372,7 @@ export class Renderer {
     };
     btn(PAD_JUMP, t.jump, 'rgba(255,122,61,0.35)', 'SAUT');
     btn(PAD_DASH, t.dash, 'rgba(63,224,208,0.35)', 'DASH');
+    btn(PAD_HOOK, t.hook, 'rgba(255,211,107,0.35)', 'GRAPPIN');
   }
 
   /** Personnage stylisé, pieds en (fx, fy). */

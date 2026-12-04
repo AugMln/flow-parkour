@@ -19,17 +19,19 @@ const KEYS: Record<string, number> = {
   KeyV: BTN.GRAPPLE, KeyI: BTN.GRAPPLE,
 };
 
-interface TouchPtr { id: number; x0: number; y0: number; x: number; y: number; t0: number; role: 'stick' | 'jump' | 'dash' | 'auto'; kind: '' | 'jump' | 'slide' | 'dash' }
+interface TouchPtr { id: number; x0: number; y0: number; x: number; y: number; t0: number; role: 'stick' | 'jump' | 'dash' | 'hook' | 'auto'; kind: '' | 'jump' | 'slide' | 'dash' }
 
-export interface TouchUi { stick: { x0: number; y0: number; x: number; y: number } | null; jump: boolean; dash: boolean; scheme: number }
+export interface TouchUi { stick: { x0: number; y0: number; x: number; y: number } | null; jump: boolean; dash: boolean; hook: boolean; scheme: number }
 
 /** Boutons du pad (px CSS depuis le coin bas-droit) : une touche sur la moitié droite va au plus proche. */
-export const PAD_JUMP = { dx: 75, dy: 75, r: 44 }, PAD_DASH = { dx: 190, dy: 120, r: 38 };
+export const PAD_JUMP = { dx: 75, dy: 75, r: 44 }, PAD_DASH = { dx: 190, dy: 120, r: 38 }, PAD_HOOK = { dx: 95, dy: 200, r: 36 };
 
 export class Input {
   device: Device = 'clavier';
   /** Sens de la course automatique (tactile, schéma 1) : s'inverse après un rebond mural. */
   autoDir = 1;
+  /** Course auto : un anneau est à portée (mis à jour par la boucle) → toucher = grappin. */
+  canGrapple = false;
   private held = 0;
   private latched = 0;
   private padHeld = 0;
@@ -89,8 +91,11 @@ export class Input {
     let role: TouchPtr['role'] = auto ? 'auto' : e.clientX < innerWidth / 2 ? 'stick' : 'jump';
     if (role === 'jump') {
       const d = (b: { dx: number; dy: number }) => Math.hypot(e.clientX - (innerWidth - b.dx), e.clientY - (innerHeight - b.dy));
-      if (d(PAD_DASH) < d(PAD_JUMP)) role = 'dash';
+      const dj = d(PAD_JUMP), dd = d(PAD_DASH), dh = d(PAD_HOOK);
+      if (dd < dj && dd <= dh) role = 'dash';
+      else if (dh < dj && dh < dd) role = 'hook';
     }
+    if (role === 'auto' && this.canGrapple) role = 'hook';
     for (const t of this.touches.values()) if (t.role === role && role === 'stick') return; // un seul stick
     if (role === 'jump') this.touchLatched |= BTN.JUMP;
     if (role === 'dash') this.touchLatched |= BTN.DASH;
@@ -127,6 +132,7 @@ export class Input {
     for (const t of this.touches.values()) {
       if (t.role === 'jump') b |= BTN.JUMP;
       else if (t.role === 'dash') continue; // appui ponctuel, déjà mémorisé
+      else if (t.role === 'hook') b |= BTN.GRAPPLE;
       else if (t.role === 'stick') {
         const dx = t.x - t.x0, dy = t.y - t.y0, dz = this.view.padDeadzone;
         if (dx > dz) b |= BTN.RIGHT; else if (dx < -dz) b |= BTN.LEFT;
@@ -144,13 +150,14 @@ export class Input {
   }
 
   touchUi(): TouchUi {
-    let stick: TouchUi['stick'] = null, jump = false, dash = false;
+    let stick: TouchUi['stick'] = null, jump = false, dash = false, hook = false;
     for (const t of this.touches.values()) {
       if (t.role === 'stick') stick = { x0: t.x0, y0: t.y0, x: t.x, y: t.y };
       if (t.role === 'jump') jump = true;
       if (t.role === 'dash') dash = true;
+      if (t.role === 'hook') hook = true;
     }
-    return { stick, jump, dash, scheme: this.view.touchScheme };
+    return { stick, jump, dash, hook, scheme: this.view.touchScheme };
   }
 
   // --- manette (disposition standard)

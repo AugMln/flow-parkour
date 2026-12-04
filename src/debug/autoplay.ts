@@ -7,7 +7,7 @@ import { BTN } from '../sim/input';
 import { MODE } from '../sim/player';
 import { step, type World } from '../sim/world';
 
-const R = BTN.RIGHT, L = BTN.LEFT, J = BTN.JUMP, D = BTN.DOWN, U = BTN.UP, X = BTN.DASH;
+const R = BTN.RIGHT, L = BTN.LEFT, J = BTN.JUMP, D = BTN.DOWN, U = BTN.UP, X = BTN.DASH, G = BTN.GRAPPLE;
 
 function clone(w: World): World {
   return { ...w, p: { ...w.p }, spawn: { ...w.spawn }, splits: [...w.splits], events: [] };
@@ -35,10 +35,13 @@ const FIRST: number[][] = [
   ...DASHES,
   [...dash(R), R, R, ...rep(R | J, 20)], // super saut
   [...dash(R | D), R | D, R | D, ...rep(R | J, 20)], // hyper saut
+  // grappin : tenir (on s'accroche dès qu'un anneau est à portée), avec ou sans saut avant, enroulement
+  ...[20, 35, 50].map((n) => [...rep(R | J, 10), ...rep(R | G, n)]),
+  rep(R | G, 25), rep(R | G, 45), rep(R | U | G, 30),
   // course, saut puis dash (trop long pour être trouvé en deux actions)
   ...[0, 6, 12, 18].flatMap((n) => [8, 14].flatMap((h) => [dash(R), dash(R | U)].map((d) => [...rep(R, n), ...rep(R | J, h), ...d]))),
 ];
-const SECOND: number[][] = [[], rep(R | J, 3), rep(R | J, 16), rep(L | J, 16), rep(R | D, 30), ...DASHES];
+const SECOND: number[][] = [[], rep(R | J, 3), rep(R | J, 16), rep(L | J, 16), rep(R | D, 30), rep(R | G, 25), rep(R | G, 45), ...DASHES];
 const DELAYS = [0, 8, 16, 24];
 const HORIZON = 70;
 const HORIZON_MAX = 160;

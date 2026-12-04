@@ -261,13 +261,86 @@ describe('dash', () => {
   });
 });
 
+describe('grappin', () => {
+  // anneau en (20, 3) ; départ au sol en x = 14
+  const hookRoom = (extra: string[] = []) => {
+    const rows = [...open(2), '...................o', ...open(5), ...extra];
+    rows.push('.............S');
+    return world(rows);
+  };
+  const G = BTN.GRAPPLE, J = BTN.JUMP;
+
+  it('accroche automatique en tenant le bouton, la corde ne s\'allonge pas', () => {
+    const w = hookRoom();
+    run(w, 0, 3);
+    step(w, J);
+    let hooked = false, maxD = 0;
+    for (let i = 0; i < 90; i++) {
+      step(w, J | G);
+      if (w.events.some((e) => e.type === 'hook')) hooked = true;
+      if (w.p.hook) {
+        const a = w.level.anchors[w.p.hook - 1];
+        const d = Math.hypot(w.p.x + w.p.rx - a.x, w.p.y + w.p.ry - 5.5 - a.y);
+        maxD = Math.max(maxD, d - w.p.ropeLen);
+      }
+    }
+    expect(hooked).toBe(true);
+    expect(maxD).toBeLessThan(4);
+  });
+
+  it('pendule : on passe de l\'autre côté de l\'anneau en se balançant', () => {
+    // départ en l'air, à gauche et en dessous d'un anneau haut (l'arc ne touche pas le sol)
+    const w = world(['...................o', ...open(2), '.............S', ...open(7)]);
+    const ax = w.level.anchors[0].x;
+    let minX = Infinity, maxX = -Infinity;
+    for (let i = 0; i < 150; i++) {
+      step(w, G);
+      if (w.p.hook) { minX = Math.min(minX, w.p.x); maxX = Math.max(maxX, w.p.x); }
+    }
+    expect(minX).toBeLessThan(ax - 8);
+    expect(maxX).toBeGreaterThan(ax + 8);
+  });
+
+  it('lâcher garde la vitesse ; s\'accrocher recharge le dash', () => {
+    const w = hookRoom();
+    run(w, 0, 3);
+    step(w, J);
+    run(w, J, 4);
+    step(w, BTN.DASH | BTN.UP); // dash utilisé
+    run(w, BTN.UP, 14);
+    expect(w.p.dashes).toBe(0);
+    for (let i = 0; i < 30 && !w.p.hook; i++) step(w, G);
+    expect(w.p.hook).toBeGreaterThan(0);
+    expect(w.p.dashes).toBe(1);
+    run(w, G | BTN.RIGHT, 20);
+    const vx = w.p.vx, vy = w.p.vy;
+    step(w, BTN.RIGHT);
+    expect(w.p.hook).toBe(0);
+    expect(Math.abs(w.p.vx - vx)).toBeLessThan(15);
+    expect(Math.abs(w.p.vy - vy)).toBeLessThan(20);
+  });
+
+  it('pas d\'accroche hors de portée ni à travers un mur', () => {
+    const far = world([...open(2), '..................................................o', ...open(5), '..S']);
+    run(far, 0, 3); step(far, J);
+    for (let i = 0; i < 40; i++) step(far, J | G);
+    expect(far.p.hook).toBe(0);
+    // mur vertical (colonne 17) entre le joueur et l'anneau
+    const wallRow = '................#';
+    const walled = world([wallRow, wallRow, '................#..o', ...Array<string>(5).fill(wallRow), '.............S']);
+    run(walled, 0, 3); step(walled, J);
+    for (let i = 0; i < 40; i++) step(walled, J | G);
+    expect(walled.p.hook).toBe(0);
+  });
+});
+
 describe('déterminisme', () => {
   function randomRun(seed: number, frames: number): string {
     const w = createWorld(buildLevel(testLevel()), defaultSimParams());
     const r = makeRng(seed);
     let b = 0;
     for (let i = 0; i < frames; i++) {
-      if (i % 7 === 0) b = (nextU32(r) & (BTN.LEFT | BTN.RIGHT | BTN.UP | BTN.DOWN | BTN.JUMP | BTN.DASH));
+      if (i % 7 === 0) b = (nextU32(r) & (BTN.LEFT | BTN.RIGHT | BTN.UP | BTN.DOWN | BTN.JUMP | BTN.DASH | BTN.GRAPPLE));
       step(w, b);
     }
     return hashWorld(w);

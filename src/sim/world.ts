@@ -6,7 +6,7 @@ import { MODE, heightOf, onGround, updatePlayer } from './player';
 import { PW } from './constants';
 
 export type SimEventType =
-  | 'jump' | 'slidejump' | 'walljump' | 'wallslide' | 'dash' | 'superjump' | 'superwalljump' | 'refill' | 'land' | 'slide' | 'bump' | 'bonk' | 'corner' | 'death' | 'respawn' | 'room' | 'finish';
+  | 'jump' | 'slidejump' | 'walljump' | 'wallslide' | 'dash' | 'superjump' | 'superwalljump' | 'refill' | 'hook' | 'unhook' | 'land' | 'slide' | 'bump' | 'bonk' | 'corner' | 'death' | 'respawn' | 'room' | 'finish';
 
 export interface SimEvent { type: SimEventType; x: number; y: number; v: number }
 
@@ -26,6 +26,9 @@ export interface Player {
   dashPending: number; // 1 = dash déclenché, direction lue à la fin de l'arrêt sur image
   dashTimer: number; dashCooldown: number;
   dashDX: number; dashDY: number; // direction du dash en cours (-1, 0, 1)
+  hook: number; // anneau accroché (indice + 1), 0 = aucun
+  ropeLen: number;
+  hookLock: number; // 1 = il faut relâcher le bouton avant de se raccrocher
   maxFallCur: number;
   deathTimer: number;
   airFrames: number; groundFrames: number;
@@ -54,7 +57,7 @@ export function createWorld(level: Level, params: SimParams): World {
     level, params: { ...params },
     p: {
       x: s.x, y: s.y, rx: 0, ry: 0, vx: 0, vy: 0, mode: MODE.GROUND, duck: false, facing: 1,
-      coyote: 0, jumpBuffer: 0, jumpHold: 0, forceDir: 0, forceTimer: 0, wallSlide: 0, dashes: 1, dashBuffer: 0, dashPending: 0, dashTimer: 0, dashCooldown: 0, dashDX: 0, dashDY: 0, maxFallCur: params.maxFall,
+      coyote: 0, jumpBuffer: 0, jumpHold: 0, forceDir: 0, forceTimer: 0, wallSlide: 0, dashes: 1, dashBuffer: 0, dashPending: 0, dashTimer: 0, dashCooldown: 0, dashDX: 0, dashDY: 0, hook: 0, ropeLen: 0, hookLock: 0, maxFallCur: params.maxFall,
       deathTimer: 0, airFrames: 0, groundFrames: 0, prevButtons: 0,
     },
     frame: 0, time: 0, timerRunning: false, finished: false, room: 0, freeze: 0, spawn: { ...s }, splits: [], deaths: 0,
@@ -88,7 +91,7 @@ export function step(w: World, buttons: number): void {
   const dir = (buttons & BTN.RIGHT ? 1 : 0) - (buttons & BTN.LEFT ? 1 : 0);
   const down = (buttons & (BTN.DOWN | BTN.SLIDE)) !== 0;
   const vdir = (buttons & BTN.DOWN ? 1 : 0) - (buttons & BTN.UP ? 1 : 0);
-  updatePlayer(w, dir, vdir, down, (buttons & BTN.JUMP) !== 0);
+  updatePlayer(w, dir, vdir, down, (buttons & BTN.JUMP) !== 0, (buttons & BTN.GRAPPLE) !== 0);
   if (p.jumpBuffer > 0) p.jumpBuffer--;
   if (p.dashBuffer > 0) p.dashBuffer--;
 
@@ -135,6 +138,7 @@ export function step(w: World, buttons: number): void {
 function die(w: World) {
   const p = w.p;
   p.mode = MODE.DEAD;
+  p.hook = 0;
   p.deathTimer = w.params.deathFrames;
   w.deaths++;
   emit(w, 'death', Math.sqrt(p.vx * p.vx + p.vy * p.vy));
@@ -145,7 +149,7 @@ function respawn(w: World) {
   p.x = w.spawn.x; p.y = w.spawn.y;
   p.rx = 0; p.ry = 0; p.vx = 0; p.vy = 0;
   p.mode = MODE.GROUND; p.duck = false;
-  p.coyote = 0; p.jumpBuffer = 0; p.jumpHold = 0; p.forceTimer = 0; p.wallSlide = 0; p.dashes = 1; p.dashBuffer = 0; p.dashPending = 0; p.dashTimer = 0; p.dashCooldown = 0; w.freeze = 0; p.maxFallCur = w.params.maxFall;
+  p.coyote = 0; p.jumpBuffer = 0; p.jumpHold = 0; p.forceTimer = 0; p.wallSlide = 0; p.dashes = 1; p.dashBuffer = 0; p.dashPending = 0; p.dashTimer = 0; p.dashCooldown = 0; w.freeze = 0; p.hook = 0; p.hookLock = 1; p.maxFallCur = w.params.maxFall;
   emit(w, 'respawn');
 }
 

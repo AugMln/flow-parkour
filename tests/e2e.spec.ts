@@ -58,7 +58,7 @@ test('déterminisme : le navigateur et Node donnent la même empreinte', async (
   const inputs: number[] = [];
   let b = 0;
   for (let i = 0; i < 6000; i++) {
-    if (i % 9 === 0) b = (nextU32(r) & (1 | 2 | 4 | 8 | 16 | 64)) | (nextU32(r) & 1 ? 2 : 0);
+    if (i % 9 === 0) b = (nextU32(r) & (1 | 2 | 4 | 8 | 16 | 64 | 128)) | (nextU32(r) & 1 ? 2 : 0);
     inputs.push(b);
   }
   const w = createWorld(buildLevel(testLevel()), defaultSimParams());
